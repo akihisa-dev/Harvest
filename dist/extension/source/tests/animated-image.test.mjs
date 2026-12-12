@@ -83,3 +83,51 @@ test('構造確認済みJPEGは再読込せず、MIMEだけがJPEGの未知デ�
   await assert.rejects(prepareAnimatedImage({kind: 'bitmap', blob}), /GIFへ変換できません/);
   assert.equal(reads, 1);
 });
+
+test('変換候補のPNG・WebP・AVIFは受信時の判定を使い、プレビューと未知のBlobには付けない', async t => {
+  const {fetchImage, fetchImageSource} = await import('../dist/extension/app/media/image-fetch.js');
+  const {prepareAnimatedImage} = await import('../dist/extension/app/media/animated-image.js');
+  const {prepareRecommendedGif} = await import('../dist/extension/app/media/recommended-gif.js');
+  const {staticAvif, animatedAvif} = await import('./iso-image-fixtures.mjs');
+  const {pngBytes} = await import('./original-fixtures.mjs');
+  const url = 'https://media.test/item';
+  let input;
+  t.mock.method(globalThis, 'fetch', async () => new Response(input, {headers: {'content-type': 'image/jpeg'}}));
+  for (const [bytes, animated] of [[pngBytes, false], [staticWebp, false], [staticAvif, false], [apng, true], [animatedWebp, true], [animatedAvif, true]]) {
+    input = bytes;
+    const fetched = await fetchImageSource(url, {});
+    const read = t.mock.method(fetched.blob, 'arrayBuffer');
+    assert.equal(await prepareRecommendedGif(fetched), null);
+    await assert.rejects(prepareAnimatedImage(fetched, AbortSignal.abort()), {kind: 'cancelled'});
+    if (animated) await assert.rejects(prepareAnimatedImage(fetched), /GIFへ変換できません/);
+    else assert.equal(await prepareAnimatedImage(fetched), null);
+    assert.equal(read.mock.callCount(), 0);
+    assert.deepEqual(new Uint8Array(await fetched.blob.arrayBuffer()), Uint8Array.from(bytes));
+    const preview = await fetchImage(url, {});
+    assert.equal(preview.animated, undefined);
+  }
+});
+
+test('先読み判定の上限を超えた画像や破損は、GIF確認の後で従来どおり検査する', async t => {
+  const {fetchImageSource} = await import('../dist/extension/app/media/image-fetch.js');
+  const {prepareAnimatedImage} = await import('../dist/extension/app/media/animated-image.js');
+  const {prepareRecommendedGif} = await import('../dist/extension/app/media/recommended-gif.js');
+  const url = 'https://media.test/item';
+  // Add valid ancillary text chunks after IHDR, before the animation marker.
+  const text = Buffer.from('000000027445587441000541a0c8', 'hex');
+  const many = Buffer.concat([apng.subarray(0, 33), Buffer.alloc(text.length * 8200, text), apng.subarray(33)]);
+  const broken = animatedWebp.subarray(0, -1);
+  let input = many, type = 'image/png';
+  t.mock.method(globalThis, 'fetch', async () => new Response(input, {headers: {'content-type': type}}));
+  const fetched = await fetchImageSource(url, {});
+  const read = t.mock.method(fetched.blob, 'arrayBuffer');
+  await assert.rejects(prepareAnimatedImage(fetched), /GIFへ変換できません/);
+  assert.equal(read.mock.callCount(), 1);
+  input = broken;
+  type = 'image/gif';
+  await assert.rejects(prepareRecommendedGif(await fetchImageSource(url, {})), /種類とデータが一致しません/);
+  type = 'image/webp';
+  await assert.rejects(prepareAnimatedImage(await fetchImageSource(url, {})), /不完全または破損/);
+  input = staticWebp;
+  assert.equal(await prepareAnimatedImage(await fetchImageSource(url, {})), null);
+});

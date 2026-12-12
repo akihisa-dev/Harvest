@@ -1,3 +1,4 @@
+import {animatedImageType} from "../../core/animated-image.js";
 import { inspectJpegStructure } from "../../core/jpeg.js";
 import { getImageDimensions } from "../../core/image-dimensions.js";
 import {checkCancelled, imageDimensionsError, invalidImage, ImageDataError, type FetchedImage, type ImageDataOptions} from "../contracts/image-data-contract.js";
@@ -37,17 +38,18 @@ const imageFetchErrors: ResponseFetchErrors = {
 };
 
 export async function fetchImage(url: string, options: ImageDataOptions): Promise<FetchedImage> {
-  const source = await fetchImageSource(url, options);
+  const source = await fetchImageSource(url, options, false);
   return typeof source === "function" ? source<FetchedImage>(page => ({kind: "original", page})) : source;
 }
 
 // Defer the bitmap check until the export consumer owns the one conversion slot.
 type UseJpeg = <T>(consume: (page: PdfJpegImagePage, blob: Blob, image: DecodedImage) => T | Promise<T>) => Promise<T>;
 export type ImageSource = FetchedImage | UseJpeg;
-export async function fetchImageSource(url: string, options: ImageDataOptions): Promise<ImageSource> {
+export async function fetchImageSource(url: string, options: ImageDataOptions, inspectAnimation = true): Promise<ImageSource> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const started = performance.now();
-  return fetchResponse(url, {...options, timeoutMs}, imageFetchErrors, async (response, {sourceSignal}): Promise<ImageSource> => {
+  let animationBytes: Uint8Array | undefined;
+  const source = await fetchResponse(url, {...options, timeoutMs}, imageFetchErrors, async (response, {sourceSignal}): Promise<ImageSource> => {
     const contentType = response.headers.get("content-type") ?? "";
     if (contentType && !contentType.toLowerCase().startsWith("image/")) {
       throw invalidImage("画像データではありません。");
@@ -61,7 +63,8 @@ export async function fetchImageSource(url: string, options: ImageDataOptions): 
       if (dimensionsError) throw invalidImage(dimensionsError);
     }
     const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
-    if (isJpeg && contentType.split(";", 1)[0]?.trim().toLowerCase() === "image/gif") {
+    const gifMime = contentType.split(";", 1)[0]?.trim().toLowerCase() === "image/gif";
+    if (isJpeg && gifMime) {
       throw invalidImage("メディアの種類とデータが一致しません。");
     }
     const jpeg = isJpeg ? inspectJpegStructure(bytes) : null;
@@ -103,6 +106,7 @@ export async function fetchImageSource(url: string, options: ImageDataOptions): 
     // Preserve other JPEGs so JPG export can validate and reuse their bytes.
     const originalJpeg = bytes.byteLength >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 &&
       bytes[bytes.byteLength - 2] === 0xff && bytes[bytes.byteLength - 1] === 0xd9;
+    if (inspectAnimation && !isJpeg && !gifMime && response.body) animationBytes = bytes;
     return {
       kind: "bitmap",
       blob: new Blob([bytes.buffer as ArrayBuffer], {type: originalJpeg ? "image/jpeg" : contentType}),
@@ -110,4 +114,19 @@ export async function fetchImageSource(url: string, options: ImageDataOptions): 
       dimensions,
     };
   });
+
+  // Only keep the hint, after the fetch deadline and before queuing the Blob.
+  // Bound prefetch work even for containers with many tiny or nested chunks.
+  if (animationBytes && typeof source !== "function" && source.kind === "bitmap" && !options.signal?.aborted) {
+    try {
+      let chunks = 0;
+      const animated = !!animatedImageType(animationBytes, () => {
+        if (++chunks > 8192) throw new RangeError();
+      });
+      return {...source, animated};
+    } catch {
+      // Defer expensive checks and errors until conversion, after GIF validation.
+    }
+  }
+  return source;
 }

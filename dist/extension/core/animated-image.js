@@ -1,9 +1,9 @@
 import { inspectWebpAnimation } from "./webp-animation.js";
 import { readIsoBox } from "./iso-boxes.js";
 /** A bounded container hint gates animation decoding, including unavailable codecs. */
-export function animatedImageType(bytes) {
+export function animatedImageType(bytes, visitChunk) {
     const text = (at, value) => [...value].every((c, i) => bytes[at + i] === c.charCodeAt(0));
-    const webp = inspectWebpAnimation(bytes);
+    const webp = inspectWebpAnimation(bytes, visitChunk);
     if (webp === "invalid")
         throw new Error("アニメーション画像のデータが不完全または破損しています。");
     if (webp === "animated")
@@ -13,6 +13,7 @@ export function animatedImageType(bytes) {
     if (text(0, "\x89PNG\r\n\x1a\n")) {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         for (let offset = 8; offset < bytes.length;) {
+            visitChunk?.();
             if (offset + 12 > bytes.length)
                 throw new Error("アニメーション画像のデータが不完全または破損しています。");
             const size = view.getUint32(offset), end = offset + 12 + size;

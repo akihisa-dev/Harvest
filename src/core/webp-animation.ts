@@ -13,7 +13,7 @@ function validImageHeader(bytes: Uint8Array, start: number, size: number, lossle
 }
 
 /** Inspect WebP container bounds without allocating pixels or decoding frames. */
-export function inspectWebpAnimation(bytes: Uint8Array): "static" | "animated" | "invalid" | null {
+export function inspectWebpAnimation(bytes: Uint8Array, visitChunk?: () => void): "static" | "animated" | "invalid" | null {
   const text = (offset: number, value: string): boolean => [...value].every((character, index) => bytes[offset + index] === character.charCodeAt(0));
   if (!text(0, "RIFF") || !text(8, "WEBP"))
       return null;
@@ -24,6 +24,7 @@ export function inspectWebpAnimation(bytes: Uint8Array): "static" | "animated" |
       return "invalid";
   let animationFlag = false, animationHeader = false, frames = 0, stillImage = false;
   for (let offset = 12; offset < bytes.length;) {
+      visitChunk?.();
       if (offset + 8 > bytes.length)
           return "invalid";
       const size = view.getUint32(offset + 4, true);
@@ -45,6 +46,7 @@ export function inspectWebpAnimation(bytes: Uint8Array): "static" | "animated" |
               return "invalid";
           let frameImage = false;
           for (let inner = start + 16; inner < end;) {
+              visitChunk?.();
               if (inner + 8 > end)
                   return "invalid";
               const innerSize = view.getUint32(inner + 4, true);

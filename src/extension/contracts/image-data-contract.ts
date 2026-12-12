@@ -32,7 +32,7 @@ export interface ImageDataOptions {
 
 export type FetchedImage =
   | {readonly kind: "original"; readonly page: PdfJpegImagePage}
-  | {readonly kind: "bitmap"; readonly blob: Blob; readonly originalJpeg?: boolean; readonly dimensions?: ImageDimensions | null};
+  | {readonly kind: "bitmap"; readonly blob: Blob; readonly originalJpeg?: boolean; readonly animated?: boolean; readonly dimensions?: ImageDimensions | null};
 
 export function invalidImage(message: string): ImageDataError {
   return new ImageDataError("invalid-image", message);

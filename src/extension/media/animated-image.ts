@@ -7,7 +7,7 @@ export async function prepareAnimatedImage(fetched: FetchedImage, signal?: Abort
   if (fetched.kind !== "bitmap" || fetched.originalJpeg === true)
       return null;
   const blob = fetched.blob;
-  if (!animatedImageType(new Uint8Array(await blob.arrayBuffer())))
+  if (!(fetched.animated ?? animatedImageType(new Uint8Array(await blob.arrayBuffer()))))
       return null;
   checkCancelled(signal);
   if (typeof Worker === "undefined")
