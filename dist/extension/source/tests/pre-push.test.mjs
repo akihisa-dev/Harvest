@@ -24,7 +24,12 @@ if [ "$1" = "verify" ]; then cp source.txt dist/extension/app.js; else exec "$NO
   const write = (name, value) => fs.writeFileSync(path.join(root, name), value);
   write("source.txt", "old"); write("dist/extension/app.js", "old");
   git("add", "source.txt", "dist/extension/app.js"); git("-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "fixture");
-  const run = () => spawnSync("sh", [hook], {cwd: root, encoding: "utf8", env: {...fixtureEnvironment(), PATH: `${root}/bin:${process.env.PATH}`, NODE_BIN: process.execPath, CHECKER: checker}});
+  // Git for Windows provides its own shell even when sh is not on the caller's PATH.
+  const run = () => spawnSync("git", ["-c", 'alias.test-harvest-hook=!sh "$HOOK"', "test-harvest-hook"], {
+    cwd: root, encoding: "utf8",
+    env: {...fixtureEnvironment(), PATH: [path.join(root, "bin"), process.env.PATH].join(path.delimiter),
+      HOOK: hook, NODE_BIN: process.execPath, CHECKER: checker},
+  });
   assert.equal(run().status, 0);
   write("source.txt", "new"); git("add", "source.txt"); git("-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "source only");
   let result = run(); assert.notEqual(result.status, 0); assert.match(result.stderr, /dist\/extension/);
