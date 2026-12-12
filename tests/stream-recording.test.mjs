@@ -410,3 +410,21 @@ for (const phase of ['initial', 'progress', 'missing', 'verify']) {
     assert.ok(queries.length >= 3);
   });
 }
+
+test('初回照会が遅れても録画は完了通知後にMIMEと容量を別途検証する', {timeout: 2000}, async t => {
+  head(t);
+  const fake = chromeApi(t), gate = Promise.withResolvers();
+  const search = fake.api.downloads.search;
+  let queries = 0;
+  t.mock.method(fake.api.downloads, 'search', query => ++queries === 1 ? gate.promise : search(query));
+  const work = downloadManagedRecording({pageUrl}, 'meeting.mp4', new AbortController().signal);
+  await tick();
+  assert.equal(queries, 1);
+  fake.finish(1, 'complete', {mime: 'text/html'});
+  await assert.rejects(work, /形式または容量/);
+  assert.equal(queries, 2);
+  assert.equal(fake.listeners.size, 0);
+  gate.resolve([{id: 1, state: 'complete', mime: 'video/mp4', fileSize: bytes}]);
+  await tick();
+  assert.equal(queries, 2);
+});

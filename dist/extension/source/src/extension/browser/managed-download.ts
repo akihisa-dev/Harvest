@@ -62,14 +62,13 @@ async function downloadManagedUrl(url: string, filename: string, signal: AbortSi
       onProgress?.(Math.min(1, item.bytesReceived / total));
     }
   };
-  const scheduleProgress = (): void => {
-    if ((!onProgress && !unavailable) || finished || signal.aborted) return;
-    progressTimer = setTimeout(() => {
-      progressTimer = undefined;
-      void inspect().then(scheduleProgress).catch(error => {
-        if (!finished && !signal.aborted) fail(error instanceof Error ? error : new Error("Download unavailable"));
-      });
-    }, 250);
+  const poll = (): void => {
+    progressTimer = undefined;
+    void inspect().then(() => {
+      if ((onProgress || unavailable) && !finished && !signal.aborted) progressTimer = setTimeout(poll, 250);
+    }).catch(error => {
+      if (!finished && !signal.aborted) fail(error instanceof Error ? error : new Error("Download unavailable"));
+    });
   };
   const abort = () => {
     stopPolling();
@@ -102,8 +101,8 @@ async function downloadManagedUrl(url: string, filename: string, signal: AbortSi
       abort();
     } else {
       // An event can precede download() resolving. Query just our ID to close that race.
-      await inspect();
-      scheduleProgress();
+      // A terminal event may arrive while this first query is still pending.
+      poll();
     }
     await completion;
     await verify?.(id);

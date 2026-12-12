@@ -179,3 +179,31 @@ test('単一画像の完了と中止が競合しても次の操作で重複保�
   await controller.export(settings);
   assert.equal(completed, 1); assert.equal(fake.starts.length, 1); assert.equal(controller.pending, null);
 });
+
+for (const outcome of ['complete', 'interrupted', 'abort']) {
+  test(`初回照会を待たず終了通知でBlobと購読を解放する: ${outcome}`, {timeout: 2000}, async t => {
+    const fake = api(); install(t, fake);
+    const gate = Promise.withResolvers(), revoked = [];
+    const search = fake.downloads.search;
+    let queries = 0;
+    t.mock.method(fake.downloads, 'search', query => ++queries === 1 ? gate.promise : search(query));
+    t.mock.method(URL, 'revokeObjectURL', url => revoked.push(url));
+    const controller = new AbortController();
+    const save = downloadManagedBlob(new Blob(['data']), 'movie.mp4', controller.signal);
+    const work = outcome === 'complete' ? save : assert.rejects(save, outcome === 'abort' ? /USER_CANCELED/ : /FILE_FAILED/);
+    await tick();
+    assert.equal(queries, 1);
+    fake.finish(99, 'complete');
+    assert.equal(revoked.length, 0);
+    if (outcome === 'abort') controller.abort();
+    else fake.finish(1, outcome, 'FILE_FAILED');
+    await work;
+    assert.deepEqual(revoked, [fake.starts[0].url]);
+    assert.equal(fake.listeners.size, 0);
+    if (outcome === 'complete') gate.reject(Error('late rejection'));
+    else gate.resolve([{id: 1, state: 'complete'}]);
+    await tick();
+    assert.equal(fake.starts.length, 1);
+    assert.equal(revoked.length, 1);
+  });
+}
