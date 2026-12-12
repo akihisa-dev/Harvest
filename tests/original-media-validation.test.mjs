@@ -147,3 +147,38 @@ test('最後のサンプルだけがファイルを超えていても、途中�
   bytes.writeUInt32BE(bytes.readUInt32BE(stsz + 24) + 100, stsz + 24);
   await assert.rejects(validateOriginalMedia(new Blob([bytes], {type: 'video/mp4'})), error => error.kind === 'invalid-image');
 });
+
+for (const [type, kind, bytes] of [
+  ['video/webm', 'video', Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3)],
+  ['image/avif', 'image', Buffer.from('00000010667479706176696600000000', 'hex')],
+]) test(type + 'のローカル検査に失敗しても通信失敗に変換しない', async t => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  t.after(() => {
+    if (saved) Object.defineProperty(globalThis, 'Worker', saved);
+    else delete globalThis.Worker;
+  });
+  let mode, finished = 0;
+  Object.defineProperty(globalThis, 'Worker', {configurable: true, value: class {
+    constructor() { if (mode === 'start') throw new Error('private details'); }
+    postMessage() {
+      if (mode === 'error') this.onerror({message: 'private details'});
+      else this.onmessage({data: mode === 'invalid' ? 'private details' : mode === 'ok'});
+    }
+    terminate() { finished++; }
+  }});
+  t.mock.method(globalThis, 'fetch', async () => new Response(bytes, {headers: {'content-type': type}}));
+  const fetchItem = () => fetchOriginalMedia('https://files.example.test/item', kind);
+  for (mode of ['start', 'error', 'invalid']) {
+    await assert.rejects(fetchItem(), error => {
+      assert.equal(error.kind, 'validation');
+      assert.match(error.message, mode === 'invalid' ? /検査結果が不正/ : /検査に失敗/);
+      assert.doesNotMatch(error.message, /private details/);
+      return true;
+    });
+  }
+  mode = 'corrupt';
+  await assert.rejects(fetchItem(), {kind: 'invalid-image'});
+  mode = 'ok';
+  assert.equal((await fetchItem()).size, bytes.length);
+  assert.equal(finished, 4);
+});

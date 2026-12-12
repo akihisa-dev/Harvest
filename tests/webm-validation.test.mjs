@@ -23,6 +23,6 @@ test('WebM検査Workerは既存bufferを転送し、完了・失敗・中止・�
   }
   let promise = validateWebm(new Uint8Array(10)); workers.at(-1).onerror(); await assert.rejects(promise, /失敗/);
   const controller = new AbortController(); promise = validateWebm(new Uint8Array(10), controller.signal); controller.abort(); await assert.rejects(promise, {name: 'AbortError'});
-  promise = validateWebm(new Uint8Array(10)); timer(); await assert.rejects(promise, /タイムアウト/);
+  promise = validateWebm(new Uint8Array(10)); timer(); await assert.rejects(promise, {kind: 'timeout', message: /タイムアウト/});
   assert.ok(workers.every(worker => worker.terminated));
 });

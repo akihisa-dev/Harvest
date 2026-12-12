@@ -6,7 +6,7 @@ export const MAX_IMAGE_DIMENSION = 16_384;
 export const MAX_IMAGE_PIXELS = 64_000_000;
 export const IMAGE_TOO_LARGE_MESSAGE = "画像が大きすぎるため、処理できません。";
 
-export type ImageDataErrorKind = "http" | "network" | "timeout" | "cancelled" | "invalid-image";
+export type ImageDataErrorKind = "http" | "network" | "timeout" | "cancelled" | "invalid-image" | "validation";
 
 /** A user-safe failure shared by image retrieval, decoding, and format conversion. */
 export class ImageDataError extends Error {
