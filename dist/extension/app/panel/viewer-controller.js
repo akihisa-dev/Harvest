@@ -240,6 +240,14 @@ export function createViewerController(options) {
         open = !open;
         options.onChange();
     });
+    // At either end focus moves to the opposite button while Enter may still be held.
+    for (const button of [elements.previous, elements.next]) {
+        button.addEventListener("keydown", event => {
+            if (event.key === "Enter" && event.repeat && (elements.previous.disabled || elements.next.disabled)) {
+                event.preventDefault();
+            }
+        });
+    }
     elements.previous.addEventListener("click", () => {
         const pages = options.getPages();
         const index = pages.findIndex(item => item.url === currentUrl);

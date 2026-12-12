@@ -474,6 +474,21 @@ test("viewer boundary navigation moves focus to the enabled direction", async t 
   await page.locator("#zoom-in").focus();
   await page.locator("#next").evaluate(button => button.click());
   assert.equal(await page.evaluate(() => document.activeElement.id), "zoom-in");
+  await page.evaluate(() => {
+    window.__viewerFixture.pages.push({...window.__viewerFixture.pages[1], url:"https://images.example.test/3.jpg"});
+    window.__viewerReady.render();
+  });
+  await page.locator("#previous").click();
+  await page.locator("#next").focus();
+  for (const direction of ["next", "previous"]) {
+    const forward = direction === "next";
+    assert.equal(await page.evaluate(() => document.activeElement.id), direction);
+    for (const expected of [2, ...Array(3).fill(forward ? 3 : 1)]) {
+      await page.keyboard.down("Enter");
+      assert.equal(await page.locator("#position").textContent(), expected + " / 3");
+    }
+    await page.keyboard.up("Enter");
+  }
 });
 
 test("long drags keep the fitted image visible on both axes and allow immediate reversal", async t => {
