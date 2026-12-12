@@ -26,7 +26,7 @@ Click a successfully analyzed link again to save the current selection and order
 
 #### Selection, visibility, and order
 
-After analysis, Harvest preferentially displays and selects the group identified as the main content. Otherwise, it prefers series, sets, covers/thumbnails, then other images. Ties favor the group with more images, then the first discovered group. Eye buttons show or hide a group's images. Checkboxes include or exclude them from saving without changing visibility.
+Within a page or frame, Harvest initially displays and selects the main content for saving. If it finds no main content, it picks the first video format it encountered, then GIFs if there are no videos, regardless of group size. Among still images, it prefers series, sets, covers/thumbnails, then other images. Only equally ranked still-image groups are compared by size. The larger group wins, with discovery order breaking ties. Eye buttons show or hide a group's images. Checkboxes include or exclude them from saving without changing visibility.
 
 **Select all** and **Clear selection** affect the entire collection, including hidden images. Initial order follows positions on the page when analysis finishes: top to bottom, then left to right at the same height, with element order breaking ties. Candidates without a visible position follow in discovery order. Harvest does not infer page numbers from filenames. The number at the top left of each image is its position in the entire collection.
 
@@ -222,7 +222,7 @@ Harvestは、Chromeで開いているページの画像・GIF・動画を集め�
 
 #### 画像の選択・表示・並び順
 
-解析後は本文と判定したまとまりを優先して初期表示し、保存対象にも選択します。本文を判定できない場合は、シリーズ、セット、表紙・サムネイル、その他の順で選びます。同じ順位のまとまりが複数ある場合は画像枚数が多いものを選び、枚数も同じ場合は先に見つかったものを選びます。まとまりごとの目のボタンで、そのまとまりの画像を表示または非表示にできます。チェックボックスはそのまとまりの画像を保存対象に含めるかどうかを切り替え、表示状態には影響しません。
+ページやフレーム内で本文と判定したまとまりを優先して初期表示し、保存対象にも選択します。本文がなければ、件数にかかわらず最初に見つかった動画形式のまとまりを選び、動画もなければGIFを優先します。静止画像はシリーズ、セット、表紙・サムネイル、その他の順です。同じ順位の静止画像のまとまりに限り、枚数が多いものを選びます。枚数も同じ場合は先に見つかったものを選びます。まとまりごとの目のボタンで、そのまとまりの画像を表示または非表示にできます。チェックボックスはそのまとまりの画像を保存対象に含めるかどうかを切り替え、表示状態には影響しません。
 
 「すべて選択」「選択を解除」は非表示の画像も含む収集結果全体に作用します。画像の初期順序は、通常は解析終了時のページ内の表示位置を基準に、上から下、同じ高さでは左から右へ並べます。同じ位置ではページ内の要素の順を使います。表示位置を取得できない画像候補は、表示画像の後に検出順で加えます。ファイル名の数字からページ番号を推測することはありません。画像左上の番号は、収集した画像全体での並び順です。
 

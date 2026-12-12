@@ -33,6 +33,23 @@ test("本文と動画・GIFの混在では本文を表示・選択し、本文�
   assert.deepEqual(groups[defaultDisplayedImageGroup(groups)].items, [uploaded]);
 });
 
+test("本文がなければGIFや別形式の動画の件数にかかわらず最初の動画形式を表示・選択する", () => {
+  const media = [
+    {url: "https://example.test/first.gif", kind: "gif"},
+    {url: "https://example.test/second.gif", kind: "gif"},
+    {url: "https://example.test/clip.webm", kind: "video"},
+    {url: "https://example.test/first.mp4", kind: "video"},
+    {url: "https://example.test/second.mp4", kind: "video"},
+  ];
+  const urls = ["https://example.test/photo.jpg", ...media.map(item => item.url)];
+  const expected = ["https://example.test/clip.webm"];
+  const groups = groupMediaImages(urls, media);
+  assert.deepEqual(groups[defaultDisplayedImageGroup(groups)].items, expected);
+  const collection = new ImageCollection();
+  collection.replace(urls, "https://example.test/view", media);
+  assert.deepEqual(collection.selectedItems.map(item => item.url), expected);
+});
+
 test("画像候補を元ページから解決し、重複と実行できないURLを除く", () => {
   assert.deepEqual(normalizeImageUrls([
     "/pages/01.jpg#preview",
