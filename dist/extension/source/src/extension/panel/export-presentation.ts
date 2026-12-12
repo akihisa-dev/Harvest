@@ -1,4 +1,5 @@
 import type { ImageItem } from "../../core/images.js";
+import {streamRecordingFilename} from "../../core/stream-recording.js";
 import { createSourcePageLayout } from "../../core/pdf.js";
 import {isStillImage, pdfSourceFilename, usesDirectRecordingDownload, type ImageExportFormat, type VideoExportFormat} from "../../core/split-export-formats.js";
 import {resolveImageExportFormat, type ResolvedImageExportFormat} from "../../core/export-recommendations.js";
@@ -31,6 +32,10 @@ export type ExportViewState =
 export function imageFilename(url: string): string {
   try { return decodeURIComponent(new URL(url).pathname.split("/").pop() || url); }
   catch { return url; }
+}
+
+export function itemFilename(item: ImageItem, fallback = imageFilename): string {
+  return item.stream ? streamRecordingFilename(item.stream) : fallback(item.url);
 }
 
 /** Keep the existing length budget without splitting Unicode or creating hidden filenames. */

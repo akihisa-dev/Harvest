@@ -1,3 +1,4 @@
+import { streamRecordingFilename } from "../../core/stream-recording.js";
 import { createSourcePageLayout } from "../../core/pdf.js";
 import { isStillImage, pdfSourceFilename, usesDirectRecordingDownload } from "../../core/split-export-formats.js";
 import { resolveImageExportFormat } from "../../core/export-recommendations.js";
@@ -11,6 +12,9 @@ export function imageFilename(url) {
     catch {
         return url;
     }
+}
+export function itemFilename(item, fallback = imageFilename) {
+    return item.stream ? streamRecordingFilename(item.stream) : fallback(item.url);
 }
 /** Keep the existing length budget without splitting Unicode or creating hidden filenames. */
 export function exportFileBaseName(pageTitle, fallback) {

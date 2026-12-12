@@ -14,6 +14,7 @@ import {loadSplitExportPreferences} from "../browser/split-export-preferences.js
 import {
   createExportPresentation,
   imageFilename,
+  itemFilename,
 } from "./export-presentation.js";
 import { createScanSessionController } from "./scan-session-controller.js";
 import { createSourceInputController } from "./source-input-controller.js";
@@ -97,7 +98,7 @@ export function createPanelApplication(elements: AppElements) {
   }
 
   function previewName(item: ImageItem): string {
-    return item.url.startsWith("data:image/svg+xml;") ? "Source" : imageFilename(item.url);
+    return item.url.startsWith("data:image/svg+xml;") ? "Source" : itemFilename(item);
   }
 
   function render(): void {

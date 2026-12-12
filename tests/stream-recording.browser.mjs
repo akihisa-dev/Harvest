@@ -52,10 +52,15 @@ for (const permission of ['denied', 'expired']) test(`仮想Streamの${permissio
   const fixture = await streamSite(t), {panel, requests} = fixture;
   await fixture.scan('stream');
   assert.match(await panel.locator('#images').innerText(), /meeting\.mp4/);
+  await panel.locator('#viewer-toggle').click();
+  assert.match(await panel.locator('#viewer-thumbnails button').getAttribute('aria-label'), /meeting\.mp4/);
+  assert.equal(await panel.locator('#viewer-filename').textContent(), 'meeting.mp4');
   fixture.permission(permission);
   await panel.locator('#video-export-format-mp4').check();
   await panel.locator('#export').click();
   await panel.waitForFunction(() => document.querySelector('#export').dataset.saving === 'false' && !document.querySelector('#failures').hidden);
+  assert.match(await panel.locator('#failed-images').innerText(), /meeting\.mp4/);
+  assert.doesNotMatch(await panel.locator('#failed-images').innerText(), /download\.aspx/);
   assert.match(await panel.locator('#failures').innerText(), permission === 'denied' ? /HTTP 403/ : /通信または転送先/);
   assert.equal(await panel.evaluate(() => window.downloadIds.length), 0);
   assert.equal(requests.filter(request => request.path.endsWith('/download.aspx') && request.method === 'GET').length, 0);
@@ -66,6 +71,9 @@ for (const filename of ['進捗 50%.mp4', '進捗%20確認.mp4', 'folder%2Fmeeti
   const fixture = await streamSite(t, {filename, recording: mp4Bytes});
   const {panel, requests} = fixture;
   assert.ok((await fixture.scan('stream')).includes(filename));
+  await panel.locator('#viewer-toggle').click();
+  assert.equal(await panel.locator('#viewer-filename').textContent(), filename);
+  await panel.locator('#viewer-toggle').click();
   await panel.locator('#video-export-format-mp4').check();
   await panel.locator('#export').click();
   await panel.waitForFunction(() => document.querySelector('#status').dataset.state === 'success');

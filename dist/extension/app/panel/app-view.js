@@ -3,7 +3,7 @@ import { isStillImage } from "../../core/split-export-formats.js";
 import { videoRecommendations } from "../../core/export-recommendations.js";
 import { setButtonLabel } from "./button-state.js";
 import { createEmptyStateView } from "./empty-state.js";
-import { imageFilename } from "./export-presentation.js";
+import { itemFilename } from "./export-presentation.js";
 import { formatPlural, localizeErrorMessage, t } from "./localization.js";
 import { setMotionText } from "./motion.js";
 function exportButtonLabel(state) {
@@ -72,7 +72,7 @@ export function createAppView(elements, positionOf) {
             const fallback = format === "pdf" ? "errorPdfFetch" : isMediaArchiveFormat(format) ? "errorFileSave" : "errorImageConvert";
             row.textContent = t("failedRow", {
                 index: positionOf(item) + 1,
-                filename: imageFilename(item.url),
+                filename: itemFilename(item),
                 reason: localizeErrorMessage(pending.failed.get(item) ?? t(fallback), fallback, true),
             });
             row.title = item.url;

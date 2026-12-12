@@ -5,7 +5,7 @@ import type { ImageItem } from "../../core/images.js";
 import type { AppElements } from "./app-elements.js";
 import { setButtonLabel } from "./button-state.js";
 import { createEmptyStateView } from "./empty-state.js";
-import { imageFilename } from "./export-presentation.js";
+import { itemFilename } from "./export-presentation.js";
 import type { ExportSessionState, ExportRenderState } from "./split-export-session.js";
 import { formatPlural, localizeErrorMessage, t } from "./localization.js";
 import { setMotionText } from "./motion.js";
@@ -104,7 +104,7 @@ export function createAppView(elements: AppElements, positionOf: (item: ImageIte
       const fallback = format === "pdf" ? "errorPdfFetch" : isMediaArchiveFormat(format) ? "errorFileSave" : "errorImageConvert";
       row.textContent = t("failedRow", {
         index: positionOf(item)! + 1,
-        filename: imageFilename(item.url),
+        filename: itemFilename(item),
         reason: localizeErrorMessage(pending!.failed.get(item) ?? t(fallback), fallback, true),
       });
       row.title = item.url;

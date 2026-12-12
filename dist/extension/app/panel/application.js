@@ -9,7 +9,7 @@ import { createMixedExportController } from "./mixed-export-controller.js";
 import { createAppView } from "./app-view.js";
 import { createSplitExportSession } from "./split-export-session.js";
 import { loadSplitExportPreferences } from "../browser/split-export-preferences.js";
-import { createExportPresentation, imageFilename, } from "./export-presentation.js";
+import { createExportPresentation, imageFilename, itemFilename, } from "./export-presentation.js";
 import { createScanSessionController } from "./scan-session-controller.js";
 import { createSourceInputController } from "./source-input-controller.js";
 import { createResultSession } from "./result-session.js";
@@ -75,7 +75,7 @@ export function createPanelApplication(elements) {
         return exportSession.selectedItems;
     }
     function previewName(item) {
-        return item.url.startsWith("data:image/svg+xml;") ? "Source" : imageFilename(item.url);
+        return item.url.startsWith("data:image/svg+xml;") ? "Source" : itemFilename(item);
     }
     function render() {
         const previousSnapshot = renderSnapshot;
