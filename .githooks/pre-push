@@ -1,4 +1,20 @@
 #!/bin/sh
 set -eu
+# Verify the checked-out inputs, without overwriting unfinished build work.
+check_inputs() {
+  changes=$(git status --porcelain=v1 --untracked-files=all -- \
+    'src/*.ts' src/core/README.md src/extension/README.md 'tests/*.mjs' \
+    'scripts/*.mjs' 'scripts/*.ps1' app/index.html app/style.css app/viewer-motion.css app/legal.html \
+    '_locales/*/messages.json' 'assets/icons/icon-*.png' assets/brand/harvest-logo-master.png \
+    assets/brand/harvest-geometric-logo.svg third_party/jxl/provenance.json third_party/jxl/THIRD-PARTY-NOTICES.txt \
+    LICENSE SOURCE.md package.json pnpm-lock.yaml pnpm-workspace.yaml \
+    tsconfig.json manifest.template.json "$@")
+  if [ -n "$changes" ]; then
+    printf '%s\n' 'ビルド入力または配布物に未コミットの変更があります。内容を確認してください。' "$changes" >&2
+    exit 1
+  fi
+}
+check_inputs dist/extension
 pnpm verify
+check_inputs
 pnpm check:generated
