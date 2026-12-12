@@ -47,6 +47,54 @@ for (const outcome of ['ok', 'denied', 'reload', 'detach', 'timeout', 'abort', '
   });
 }
 
+for (const stop of ["close", "timeout", "abort"]) {
+  test(`録画iframeの終了後は遅いHEADから範囲取得へ進まない: ${stop}`, async t => {
+    const url = "https://example.com/page";
+    const frame = "https://contoso.sharepoint.com/sites/team/_layouts/15/stream.aspx?id=/sites/team/docs/test.mp4";
+    let closed = false, allReads = 0;
+    const state = fixture(t, {get: async () => {
+      if (closed) throw Error("tab closed");
+      return {url, status:"complete"};
+    }});
+    const controller = new AbortController(), head = Promise.withResolvers(), started = Promise.withResolvers();
+    if (stop === "timeout") t.mock.timers.enable({apis:["setTimeout"]});
+    chrome.scripting.executeScript = async ({target, func}) => {
+      if (!target.allFrames) return [{documentId:"outer", result:func.name === "scanDocument"
+        ? {url, title:"outer", images:[url + ".png"], hasFrames:true} : url}];
+      allReads++;
+      return [{frameId:1, documentId:"one", result:{url:frame, title:"frame", images:[], framePath:[0]}}];
+    };
+    const methods = [];
+    t.mock.method(globalThis, "fetch", async (_, options) => {
+      methods.push(options.method ?? "GET");
+      started.resolve(options.signal);
+      return head.promise;
+    });
+    const scan = scanTab(8, controller.signal, url);
+    const signal = await started.promise;
+    assert.equal(signal.aborted, false);
+    if (stop === "close") {
+      closed = true;
+      for (const listener of state.removed) listener(8);
+      await assert.rejects(scan, /タブが閉じ/);
+    } else if (stop === "timeout") {
+      t.mock.timers.tick(20_000);
+      const page = await scan;
+      assert.deepEqual(page.images, [url + ".png"]);
+      assert.deepEqual(page.frames, []);
+    } else {
+      controller.abort();
+      await assert.rejects(scan, /終了/);
+    }
+    assert.equal(signal.aborted, true);
+    assert.equal(state.removed.size, 0);
+    head.resolve(new Response(null, {status:stop === "close" ? 405 : 501}));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(methods, ["HEAD"]);
+    assert.equal(allReads, 1);
+  });
+}
+
 function mediaSnapshot(url, candidates = [], observed = []) {
   return {url, limited: false, posts: [{key: 'post:123', postId: '123', observed,
     roots: [{requireIdentity: false, player: false, value: {tweet: {rest_id: '123', legacy: {extended_entities: {

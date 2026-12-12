@@ -108,7 +108,7 @@ export class PageReadSession {
         });
         return this.scanRecording(page);
     }
-    async scanRecording(page) {
+    async scanRecording(page, signal = this.signal) {
         if (!isStreamRecordingPage(page.url))
             return page;
         // A generic Office document viewer must not be mistaken for a recording.
@@ -117,14 +117,16 @@ export class PageReadSession {
         if (!/\/stream\.aspx$/i.test(url.pathname) && !libraryRecording && !hasSelectedMp4(url)
             && !page.hasRecordingPlayer && !page.media?.some(item => item.kind === "video"))
             return page;
-        const stream = await inspectStreamRecording(page.url, this.signal);
+        const stream = await inspectStreamRecording(page.url, signal);
         const downloadUrl = streamDownloadUrl(page.url);
         return { ...page, images: [], media: [{ url: downloadUrl, kind: "video", stream }], hasFrames: false };
     }
     async scanFrames() {
         try {
             return await bounded((resolve, reject) => {
-                let active = true;
+                // The frame deadline and tab lifetime can end before the outer scan.
+                const framesController = new AbortController();
+                const { signal } = framesController;
                 const onRemoved = (id) => {
                     if (id === this.tabId)
                         reject(new Error(closedMessage));
@@ -134,26 +136,26 @@ export class PageReadSession {
                     const rawScans = await chrome.scripting.executeScript({
                         target: { tabId: this.tabId, allFrames: true }, func: scanDocument, args: ["", true],
                     });
-                    if (!active)
+                    if (signal.aborted)
                         return;
                     const scans = await Promise.all(rawScans.map(async (entry) => {
                         if (!isPageScan(entry.result) || !isStreamRecordingPage(entry.result.url))
                             return entry;
                         try {
-                            return { ...entry, result: await this.scanRecording(entry.result) };
+                            return { ...entry, result: await this.scanRecording(entry.result, signal) };
                         }
                         catch {
                             // An inaccessible recording must not fall back to playback URLs.
                             return { ...entry, result: { ...entry.result, images: [], media: [] } };
                         }
                     }));
-                    if (!active)
+                    if (signal.aborted)
                         return;
                     // Same-URL reloads and detached frames must not publish stale candidates.
                     const current = await chrome.scripting.executeScript({
                         target: { tabId: this.tabId, allFrames: true }, func: readFrameLocation,
                     });
-                    if (!active)
+                    if (signal.aborted)
                         return;
                     const frames = scans.filter(entry => entry.frameId !== undefined && entry.frameId !== 0
                         && entry.documentId && isPageScan(entry.result) && entry.result.framePath?.length
@@ -173,7 +175,10 @@ export class PageReadSession {
                     });
                     resolve(frames);
                 })().catch(error => reject(error instanceof Error ? error : new Error("Frame scan failed")));
-                return () => { active = false; chrome.tabs.onRemoved.removeListener(onRemoved); };
+                return () => {
+                    framesController.abort();
+                    chrome.tabs.onRemoved.removeListener(onRemoved);
+                };
             }, this.signal);
         }
         catch (error) {
