@@ -1,3 +1,4 @@
+import { queryPageTabs } from "../browser/page-read-session.js";
 import { isXBookmarkUrl } from "../../core/x-page-url.js";
 import { defaultDisplayedImageGroup } from "../../core/images.js";
 import { collectPageMedia } from "../../core/page-media.js";
@@ -52,7 +53,7 @@ export function createScanSessionController(options) {
                 result = await scanUrl(targetUrl, controller.signal, scanOptions);
             }
             else {
-                const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+                const [activeTab] = await queryPageTabs({ active: true, currentWindow: true }, controller.signal);
                 if (options.isDisposed() || controller.signal.aborted || activeController !== controller)
                     return;
                 if (activeTab?.id === undefined || !isWebUrl(activeTab.url))
@@ -113,7 +114,7 @@ export function createScanSessionController(options) {
         start,
         stop() {
             stopRequested = true;
-            if (bookmarkScan === false)
+            if (!bookmarkScan)
                 activeController?.abort();
         },
         abort() { activeController?.abort(); },

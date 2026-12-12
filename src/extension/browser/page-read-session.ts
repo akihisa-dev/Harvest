@@ -44,6 +44,12 @@ function bounded<T>(start: (resolve: (value: T) => void, reject: (error: Error) 
   });
 }
 
+export function queryPageTabs(query: Record<string, unknown>, signal?: AbortSignal): Promise<HarvestTab[]> {
+  return bounded((resolve, reject) => {
+    void chrome.tabs.query(query).then(resolve, reject);
+  }, signal);
+}
+
 interface ScriptRead<T, A extends unknown[], R> {
   readonly func: (...args: A) => T;
   readonly args?: A;
@@ -270,22 +276,35 @@ export class PageReadSession {
   }
 }
 
-/** Keeps a temporary window alive until its reader settles, including cancellation. */
+async function closeTemporaryTab(tabId: number): Promise<void> {
+  try { await chrome.tabs.remove(tabId); }
+  catch { /* The user may already have closed the tab. */ }
+}
+
+/** Own a late creation even if its caller has already stopped waiting. */
 export async function withTemporaryPage<T>(url: string, signal: AbortSignal | undefined,
   read: (tabId: number) => Promise<T>, loadTimeoutMs = 20_000): Promise<T> {
-  if (signal?.aborted) throw new Error(abortedMessage);
-  // Wait for create to settle so a window created after cancellation can still be closed.
-  const window = await chrome.windows.create({url, focused: false, state: "minimized", type: "normal"});
-  const windowId = window?.id;
-  // A single URL creates one owned tab. Never guess when Chrome returns an ambiguous list.
-  const tabId = window?.tabs?.length === 1 ? window.tabs[0]?.id : undefined;
+  const tabId = await bounded<number>((resolve, reject) => {
+    let waiting = true;
+    void chrome.windows.create({url, focused: false, state: "minimized", type: "normal"}).then(window => {
+      // Never guess which tab to close if creation returned an ambiguous list.
+      const id = window?.tabs?.length === 1 ? window.tabs[0]?.id : undefined;
+      if (!waiting || window?.id === undefined || id === undefined) {
+        if (id !== undefined) void closeTemporaryTab(id);
+        if (waiting) reject(new Error("指定したページを開けませんでした。"));
+        return;
+      }
+      resolve(id);
+    }, reject);
+    return () => { waiting = false; };
+  }, signal, loadTimeoutMs);
   try {
-    if (signal?.aborted) throw new Error(abortedMessage);
-    if (windowId === undefined || tabId === undefined) throw new Error("指定したページを開けませんでした。");
     await waitForTemporaryTab(tabId, signal, loadTimeoutMs);
     return await read(tabId);
   } finally {
-    if (tabId !== undefined) await chrome.tabs.remove(tabId).catch(() => undefined);
+    // Start cleanup even after cancellation. A stalled Chrome reply cannot block the next scan.
+    const closed = closeTemporaryTab(tabId);
+    await bounded<void>(resolve => { void closed.then(resolve); }, signal, 1_000).catch(() => undefined);
   }
 }
 

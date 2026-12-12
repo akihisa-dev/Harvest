@@ -11,7 +11,7 @@ function setup(t) {
   const busy = [];
   const statuses = [];
   const results = [];
-  let disposed = false;
+  let disposed = false, enteredUrl = "";
   let queryCount = 0;
   let scriptCount = 0;
   let query = async () => [{id: 7, url: source}];
@@ -27,7 +27,7 @@ function setup(t) {
   t.after(() => { globalThis.chrome = previous; });
   const controller = createScanSessionController({
     collection,
-    getEnteredUrl: () => "",
+    getEnteredUrl: () => enteredUrl,
     getCollectionSession: () => null,
     clearAnalyzedUrl() {},
     markAnalyzedUrl() {},
@@ -43,6 +43,7 @@ function setup(t) {
   });
   return {
     controller, collection, source, nextImage, busy, statuses, results,
+    set enteredUrl(value) { enteredUrl = value; },
     set disposed(value) { disposed = value; },
     set query(value) { query = value; },
     set read(value) { read = value; },
@@ -283,4 +284,45 @@ for (const changed of [false, true]) {
       assert.equal(f.controller.diagnostics.scan.bookmarkIncomplete, undefined);
     }
   });
+}
+
+for (const stage of ["current", "youtube", "create", "remove"]) {
+  for (const end of ["stop", "timeout"]) {
+    test(`応答待ちを終了して再解析し、遅い応答から新しい結果を守る: ${stage}/${end}`, {timeout: 2000}, async t => {
+      const f = setup(t), closed = [];
+      f.collection.replace(["https://example.test/old.png"], f.source);
+      const previous = f.collection.items;
+      const gate = Promise.withResolvers();
+      const url = stage === "youtube" ? "https://www.youtube.com/watch?v=abcdefghijk" : f.source;
+      let waiting = false;
+      const hold = () => { waiting = true; return gate.promise; };
+      chrome.tabs.onUpdated = {addListener() {}, removeListener() {}};
+      chrome.tabs.get = async () => ({url: f.source, status: "complete"});
+      chrome.tabs.remove = async id => { closed.push(id); if (stage === "remove") await hold(); };
+      chrome.windows = {create: async () => stage === "create" ? hold() : {id: 17, tabs: [{id: 8}]}};
+      if (stage === "current" || stage === "youtube") f.query = hold;
+      if (stage !== "current") f.enteredUrl = url;
+      t.mock.timers.enable({apis: ["setTimeout"]});
+      const work = f.controller.start();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(waiting, true);
+      if (end === "stop") f.controller.stop();
+      else t.mock.timers.tick(stage === "remove" ? 1000 : 20000);
+      await work;
+      assert.equal(f.controller.isRunning, false);
+      assert.deepEqual(f.busy, [true, false]);
+      if (stage !== "remove" || end === "stop") assert.equal(f.collection.items, previous);
+      f.enteredUrl = "";
+      f.query = async () => [{id: 7, url: f.source}];
+      await f.controller.start();
+      assert.equal(f.controller.state, "results");
+      const latest = f.collection.items, calls = f.scriptCount;
+      if (end === "timeout") gate.reject(new Error("late failure"));
+      else gate.resolve(stage === "create" ? {id: 17, tabs: [{id: 8}]} : [{id: 7, url}]);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(f.collection.items, latest);
+      assert.equal(f.scriptCount, calls);
+      assert.deepEqual(closed, stage === "remove" || stage === "create" && end === "stop" ? [8] : []);
+    });
+  }
 }

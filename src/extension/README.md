@@ -123,7 +123,7 @@ SVGの変換は寸法の事前検査後、取得済みBlobを文書へ挿入し�
 
 ## ページ解析の入口と実行制約
 
-[page-access.ts](browser/page-access.ts) は解析の公開入口として、初回走査、サイトごとの取得、公開前の最終確認を接続します。[page-read-session.ts](browser/page-read-session.ts) はChromeへの読み取り要求、同じ文書であることの照合、時間制限、中断、解析用ウィンドウ・タブの解放を管理します。Xの取得順序、続き取得、不足投稿の再試行、取得結果の反映は [x-page-acquisition.ts](browser/x-page-acquisition.ts) が担当し、[x-scan-evidence.ts](browser/x-scan-evidence.ts) が複数回の読み取りから得た投稿の順序と証拠を統合します。利用側は従来どおり `scanTab`・`scanUrl`・`ScanOptions` を公開入口から使用します。
+[page-access.ts](browser/page-access.ts) は解析の公開入口として、初回走査、サイトごとの取得、公開前の最終確認を接続します。[page-read-session.ts](browser/page-read-session.ts) はChromeへの読み取り要求、同じ文書であることの照合、時間制限、中断、解析用タブの解放を管理します。現在タブとYouTube用タブの照会、解析ウィンドウ作成は各20秒以内で待機を終えます。中止や時間切れの後で作成された場合も、識別できた解析用タブだけを閉じます。削除応答の待機は最長1秒で、中止時は応答を待ちません。Xの取得順序、続き取得、不足投稿の再試行、取得結果の反映は [x-page-acquisition.ts](browser/x-page-acquisition.ts) が担当し、[x-scan-evidence.ts](browser/x-scan-evidence.ts) が複数回の読み取りから得た投稿の順序と証拠を統合します。利用側は従来どおり `scanTab`・`scanUrl`・`ScanOptions` を公開入口から使用します。
 
 ホーム・プロフィールでは、投稿解析で確認できた写真の原寸URLを初回DOM結果にも反映してから補完候補を統合します。同じ写真の表示サイズ違いは1件にし、投稿写真と確認できないページ候補は保持します。解決済み動画のpreviewUrlに対応する画像候補は、初回DOM結果からも除いて動画のプレビューとして保持します。対応する動画を解決できない画像候補はこの規則で除きません。
 

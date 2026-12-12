@@ -1,3 +1,4 @@
+import { queryPageTabs } from "./page-read-session.js";
 import { selectYoutubeFormats, youtubeVideoId, youtubeVideoUrl } from "../../core/youtube.js";
 import { readYoutubePage } from "../content/youtube-page.js";
 import { manageYoutubeFrame } from "../content/youtube-frame.js";
@@ -7,7 +8,7 @@ import { isYoutubePageEvidence } from "../contracts/youtube-contracts.js";
 export async function acquireYoutubeEvidence(videoId, capture, signal) {
     signal?.throwIfAborted();
     youtubeVideoUrl(videoId);
-    const tabs = await chrome.tabs.query({});
+    const tabs = await queryPageTabs({}, signal);
     signal?.throwIfAborted();
     const web = tabs.filter(tab => tab.id !== undefined && tab.url?.startsWith("https://"));
     const existing = web.filter(tab => { try {

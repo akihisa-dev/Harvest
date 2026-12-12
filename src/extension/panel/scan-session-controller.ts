@@ -1,3 +1,4 @@
+import {queryPageTabs} from "../browser/page-read-session.js";
 import {isXBookmarkUrl} from "../../core/x-page-url.js";
 import type { XScanDiagnostics } from "../../core/x-media.js";
 import type { ImageCollection } from "../../core/image-collection.js";
@@ -80,7 +81,7 @@ export function createScanSessionController(options: ScanSessionControllerOption
       if (targetUrl) {
         result = await scanUrl(targetUrl, controller.signal, scanOptions);
       } else {
-        const [activeTab] = await chrome.tabs.query({active: true, currentWindow: true});
+        const [activeTab] = await queryPageTabs({active: true, currentWindow: true}, controller.signal);
         if (options.isDisposed() || controller.signal.aborted || activeController !== controller) return;
         if (activeTab?.id === undefined || !isWebUrl(activeTab.url)) throw new Error(t("errorNoActivePage"));
         bookmarkScan = isXBookmarkUrl(activeTab.url, true);
@@ -133,7 +134,7 @@ export function createScanSessionController(options: ScanSessionControllerOption
     start,
     stop() {
       stopRequested = true;
-      if (bookmarkScan === false) activeController?.abort();
+      if (!bookmarkScan) activeController?.abort();
     },
     abort() { activeController?.abort(); },
     reset() {

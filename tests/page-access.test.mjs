@@ -209,7 +209,8 @@ test("タブが途中で閉じられた場合は時間切れを待たずに失�
   const state = fixture(t, {get: async () => ({status: "loading"})});
   const work = scanUrl("https://example.com/page");
   const rejected = assert.rejects(work, /閉じられました/);
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.removed.size, 1);
   for (const listener of state.removed) listener(8);
   await rejected;
   assert.deepEqual(state.closedWindowIds, []);
@@ -229,7 +230,8 @@ test("読み込みが完了しないタブは時間切れになり解放され�
   const state = fixture(t, {get: async () => ({status: "loading"})});
   t.mock.timers.enable({apis: ["setTimeout"]});
   const rejected = assert.rejects(scanUrl("https://example.com/page"), /時間切れ/);
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.updated.size, 1);
   t.mock.timers.tick(20000);
   await rejected;
   assert.deepEqual(state.closedWindowIds, []);
@@ -243,7 +245,7 @@ test("パネル終了による中断は待機を解放し、遅い解析結果�
   chrome.scripting.executeScript = () => new Promise(resolve => { finish = resolve; });
   const controller = new AbortController();
   const rejected = assert.rejects(scanUrl("https://example.com/page", controller.signal), /終了しました/);
-  for (let i = 0; i < 5 && !finish; i++) await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
   assert.ok(finish);
   controller.abort();
   await rejected;

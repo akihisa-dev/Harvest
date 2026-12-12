@@ -1,3 +1,4 @@
+import {queryPageTabs} from "./page-read-session.js";
 import {selectYoutubeFormats,youtubeVideoId,youtubeVideoUrl,type YoutubeSource} from "../../core/youtube.js";
 import {readYoutubePage} from "../content/youtube-page.js";
 import {manageYoutubeFrame} from "../content/youtube-frame.js";
@@ -9,7 +10,7 @@ import type {PageScan} from "../contracts/page-contracts.js";
 export async function acquireYoutubeEvidence(videoId:string, capture:boolean, signal?:AbortSignal):Promise<YoutubePageEvidence>{
   signal?.throwIfAborted();
   youtubeVideoUrl(videoId);
-  const tabs=await chrome.tabs.query({});
+  const tabs=await queryPageTabs({},signal);
   signal?.throwIfAborted();
   const web=tabs.filter(tab=>tab.id!==undefined&&tab.url?.startsWith("https://"));
   const existing=web.filter(tab=>{try{const url=new URL(tab.url!);return url.origin==="https://www.youtube.com"&&url.pathname==="/watch"&&youtubeVideoId(url.href)===videoId;}catch{return false;}})
