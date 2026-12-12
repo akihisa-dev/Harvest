@@ -169,6 +169,8 @@ export function createImageListView(options) {
     function moveImage(source, target) {
         if (options.isBusy() || !collection.moveVisible(visibleImages, source, target))
             return;
+        // Reveal the destination before the moved row animates from its old position.
+        rows.get(target.url)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         requestFocus({ kind: "image", url: source.url, action: "drag" });
         options.onChange();
     }
