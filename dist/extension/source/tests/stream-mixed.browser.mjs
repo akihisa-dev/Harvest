@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {basename} from 'node:path';
 import test from 'node:test';
 import {streamSite} from './support/stream-site.mjs';
 import {animationPanel,readCompletedDownload} from './support/animation-panel.mjs';
@@ -32,7 +33,7 @@ for(const type of ['video/mp4','application/octet-stream'])test(`録画の実通
  await panel.locator('#export-format-original').check();await panel.locator('#video-export-format-mp4').check();
  const anticipated=await panel.locator('#source-drop').textContent();assert.match(anticipated,/\.zip$/);await panel.locator('#export').click();
  await panel.waitForFunction(()=>document.querySelector('#status').dataset.state==='success');
- const zip=await read();assert.match(zip.item.filename,/\.zip$/);assert.ok(zip.item.filename.endsWith('/'+anticipated));
+ const zip=await read();assert.match(zip.item.filename,/\.zip$/);assert.equal(basename(zip.item.filename),anticipated);
  const entries=[];let at=0;
  while(zip.bytes.readUInt32LE(at)===0x04034b50){const size=zip.bytes.readUInt32LE(at+22),start=at+30+zip.bytes.readUInt16LE(at+26);entries.push(zip.bytes.subarray(start,start+size));at=start+size;}
  assert.equal(entries.length,2);assert.ok(entries.some(entry=>entry.equals(Buffer.from(bytes))));

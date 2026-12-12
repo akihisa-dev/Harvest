@@ -1,4 +1,4 @@
-import {join} from "node:path";
+import {basename, join} from "node:path";
 import {tmpdir} from "node:os";
 import {mediaFixturePage} from "./support/media-fixture-page.mjs";
 import assert from 'node:assert/strict';
@@ -94,7 +94,7 @@ test('音声MP3を個別/混在保存し、MP3再生・WebM変換・無音拒否
   await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'success');
   assert.equal(await count(), before + 2);
   const downloads = await page.evaluate(async () => Promise.all(window.downloadIds.slice(-2).map(async id => (await chrome.downloads.search({id}))[0])));
-  assert.deepEqual(downloads.map(item => item.filename.split('/').at(-1)), ['batch_001.mp3', 'batch_002.mp3']);
+  assert.deepEqual(downloads.map(item => basename(item.filename)), ['batch_001.mp3', 'batch_002.mp3']);
   const opus = await inspect(await readCompletedDownload(downloads[1].filename));
   assert.equal(opus.video, false); assert.equal(opus.codec, 'mp3'); assert.ok(opus.rms > .05);
   assert.ok(opus.duration > .35 && opus.duration < .5);

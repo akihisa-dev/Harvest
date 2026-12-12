@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {join, posix, win32} from "node:path";
+import {isChildFile} from "./support/local-path.mjs";
 import {tmpdir} from "node:os";
 import test from "node:test";
 import {replaceDirectory} from "../scripts/build/output-transaction.mjs";
@@ -68,7 +69,18 @@ test("corresponding source follows nested build and test support files", async t
     "配布ソースからビルドする際の入力SOURCE.mdを残す");
   const plan = new Map(entries);
   for (const file of ["src/core/item.ts", "scripts/build/pipeline.mjs", "scripts/windows-zip.ps1", "tests/support/browser.mjs", "third_party/jxl/provenance.json"]) {
-    assert.equal(plan.get(file), join("source", file));
+    assert.equal(plan.get(join(file)), join("source", file));
   }
-  assert.equal(plan.has("tests/.DS_Store"), false);
+  assert.equal(plan.has(join("tests", ".DS_Store")), false);
+});
+
+test("保存先の範囲をWindowsとPOSIXの区切りで判定する", () => {
+  for (const paths of [win32, posix]) {
+    const root = paths === win32 ? "C:\\temp\\downloads" : "/tmp/downloads";
+    assert.ok(isChildFile(root, paths.join(root, "nested", "保存_001.mp4"), paths));
+    assert.ok(!isChildFile(root, root, paths));
+    assert.ok(!isChildFile(root, paths.join(root, "..", "other.mp4"), paths));
+    assert.ok(!isChildFile(root, paths.join(root + "-other", "保存.mp4"), paths));
+  }
+  assert.ok(!isChildFile("C:\\downloads", "D:\\downloads\\other.mp4", win32));
 });

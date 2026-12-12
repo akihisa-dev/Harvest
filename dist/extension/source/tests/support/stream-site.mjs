@@ -5,6 +5,7 @@ import {createHash, X509Certificate} from 'node:crypto';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {resolve, join} from 'node:path';
+import {isChildFile} from './local-path.mjs';
 import {launchExtensionContext, temporaryDirectory} from './browser.mjs';
 import {resourcesFor} from './resources.mjs';
 import {key, cert} from './stream-tls.mjs';
@@ -128,7 +129,7 @@ export async function streamSite(t, options = {}) {
     return panel.locator('#images').innerText();
   }
   async function playSaved(filename) {
-    assert.ok(resolve(filename).startsWith(resolve(temporary, 'downloads') + '/'));
+    assert.ok(isChildFile(join(temporary, 'downloads'), filename));
     savedFilename = filename;
     // iframe-only sources need a separate video page for saved-file playback.
     if (!await playback.locator('video').count()) await playback.goto(pages.stream);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
+import {isChildFile} from './support/local-path.mjs';
 import {temporaryDirectory, launchExtensionContext} from './support/browser.mjs';
 
 test('実拡張機能でWebMの末尾・VFR・音声をMP4とrecommend保存でも保持する', {timeout: 120_000}, async t => {
@@ -31,7 +32,7 @@ test('実拡張機能でWebMの末尾・VFR・音声をMP4とrecommend保存で�
     if (path === '/') return route.fulfill({contentType: 'text/html', body: '<title>conversion baseline</title>'});
     if (path === '/app/vendor/mediabunny/index.js') return route.fulfill({contentType: 'text/javascript', body: upstream});
     const file = resolve(extensionRoot, '.' + path);
-    assert.ok(file.startsWith(extensionRoot + '/'));
+    assert.ok(isChildFile(extensionRoot, file));
     return route.fulfill({contentType: 'text/javascript', body: await readFile(file)});
   });
   const baselinePage = await context.newPage();
