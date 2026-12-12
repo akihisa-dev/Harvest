@@ -663,7 +663,7 @@ export function formatGroupLabel(label: string): string {
     const count = Number(media[2]);
     return uiLanguage === "ja" ? label : `${type} (${count} file${count === 1 ? "" : "s"})`;
   }
-  const match = /^(アップロード済み|シリーズ|セット|表紙・サムネイル|その他) \((\d+)枚\)$/.exec(label);
+  const match = /^(アップロード済み|シリーズ|セット|表紙・サムネイル|その他)( \(\d+x\d+\))? \((\d+)枚\)$/.exec(label);
   const genericMatch = /^.+ \((\d+)枚\)$/.exec(label);
   if (!match) {
     if (uiLanguage === "en" && genericMatch) {
@@ -680,9 +680,9 @@ export function formatGroupLabel(label: string): string {
     "その他": "groupOther",
   };
   const prefix = match[1]!;
-  const count = Number(match[2]);
+  const count = Number(match[3]);
   if (uiLanguage === "ja") return label;
-  return `${t(prefixes[prefix] ?? "imagesHeading")} (${count} image${count === 1 ? "" : "s"})`;
+  return `${t(prefixes[prefix] ?? "imagesHeading")}${match[2] ?? ""} (${count} image${count === 1 ? "" : "s"})`;
 }
 
 export function formatPlural(count: number): string {

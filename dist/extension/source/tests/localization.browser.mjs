@@ -74,6 +74,23 @@ test("日英の操作・動画保存失敗・ライセンス画面が同じ表�
       assert.equal(await page.locator("#export").textContent(), ja ? "失敗分を再試行" : "Retry failed files");
       assert.doesNotMatch(await page.locator("body").innerText(), /Unknown native|\{\w+\}/);
       await page.screenshot({path: join(tmpdir(), `harvest-localization-${locale}-failure.png`)});
+      await page.evaluate(() => {
+        chrome.scripting.executeScript = async () => [{result: {
+          url: "https://source.example.test/gallery", title: "Resolutions",
+          images: ["800x600", "1200x900"].flatMap(size =>
+            ["001", "002"].map(n => "https://files.example.test/pages/" + n + "_" + size + ".png")),
+        }}];
+      });
+      await page.locator("#scan").click();
+      await page.waitForFunction(() => document.querySelector("#scan").dataset.scanning === "false");
+      for (const size of ["800x600", "1200x900"]) {
+        const chip = page.locator(".group-chip").filter({hasText: size});
+        assert.match(await chip.locator(".group-label").textContent(), ja ? /シリーズ/ : /Series/);
+        for (const control of ["button", "input"]) {
+          const name = await chip.locator(control).getAttribute("aria-label");
+          assert.ok(name.includes(size) && name.includes(ja ? "2枚" : "2 images"));
+        }
+      }
       for (const list of ["other", "bookmarks"]) {
         await page.evaluate(list => {
           const url = "https://x.com/i/history";

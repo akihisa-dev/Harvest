@@ -55,6 +55,9 @@ test("英語ではグループ名・既知エラーが英語になり、サイ�
   try {
     const localization = await import(`../dist/extension/app/panel/localization.js?values=${Date.now()}`);
     assert.equal(localization.formatGroupLabel("シリーズ (2枚)"), "Series (2 images)");
+    assert.equal(localization.formatGroupLabel("PNG · シリーズ (800x600) (2枚)"), "PNG · Series (800x600) (2 images)");
+    assert.equal(localization.formatGroupLabel("セット (1200x900) (1枚)"), "Set (1200x900) (1 image)");
+    assert.equal(localization.formatGroupLabel("未分類 (1200x900) (1枚)"), "Group (1 image)");
     assert.equal(localization.formatGroupLabel("表紙・サムネイル (1枚)"), "Cover / thumbnail (1 image)");
     assert.equal(localization.formatGroupLabel("PNG · その他 (2枚)"), "PNG · Other (2 images)");
     assert.equal(localization.formatGroupLabel("MP4 (2件)"), "MP4 (2 files)");
