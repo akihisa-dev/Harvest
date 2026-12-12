@@ -1,5 +1,5 @@
 import {createVideoSizeLoader} from "../media/video-size.js";
-import {itemFilename} from "./export-presentation.js";
+import {itemFilename, sourcePreviewDescription} from "./export-presentation.js";
 import type { ImageCollection } from "../../core/image-collection.js";
 import type { ImageItem } from "../../core/images.js";
 import { reconcileKeyedChildren } from "./motion.js";
@@ -274,13 +274,15 @@ export function createImageListView(options: ImageListViewOptions): ImageListVie
     row.className = "source-preview";
     row.style.order = String(index);
     const preview = row.children[0] as HTMLImageElement | undefined;
+    const description = sourcePreviewDescription(item) ?? "Source";
     if (preview) {
+      setAttribute(preview, "alt", description);
       if (preview.getAttribute("src") !== item.url) preview.setAttribute("src", item.url);
     } else {
       const sourcePreviewImage = document.createElement("img");
       sourcePreviewImage.className = "preview";
       sourcePreviewImage.setAttribute("src", item.url);
-      sourcePreviewImage.alt = "Source";
+      sourcePreviewImage.alt = description;
       const name = document.createElement("div");
       name.className = "item-body";
       name.textContent = "Source";

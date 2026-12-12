@@ -95,6 +95,13 @@ test("出力名・画像一覧の出典・閲覧ページが同じ選択順序�
   selection = {...selection, selected: [...selection.selected].reverse()};
   assert.equal(presentation.viewerPages[0], selection.selected[0]);
   assert.equal(presentation.viewerPages.at(-1).sourcePage, selection.selected[0].sourcePage);
+  const frame = {...image, sourcePage: "https://frame.test/reader"};
+  const video = {...image, kind: "video", url: "https://example.test/clip.mp4"};
+  selection = {...selection, selected: [video, frame, image]};
+  assert.equal(presentation.sourcePreview.sourceDescription, "Source — 002.pdf — https://frame.test/reader");
+  selection = {...selection, selected: [image, video, frame]};
+  assert.equal(presentation.sourcePreview.sourceDescription, "Source — 001.pdf — " + image.sourcePage);
+  selection = {...selection, selected: [image, {...image}]};
   for (const format of ["jpg", "png", "jxl"]) {
     selection = {...selection, format};
     assert.equal(presentation.sourcePreview, null, format);

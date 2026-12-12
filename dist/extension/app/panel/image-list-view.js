@@ -1,5 +1,5 @@
 import { createVideoSizeLoader } from "../media/video-size.js";
-import { itemFilename } from "./export-presentation.js";
+import { itemFilename, sourcePreviewDescription } from "./export-presentation.js";
 import { reconcileKeyedChildren } from "./motion.js";
 import { formatFailedAria, formatGroupLabel, t } from "./localization.js";
 import { createImageDragController } from "./image-drag-controller.js";
@@ -240,7 +240,9 @@ export function createImageListView(options) {
         row.className = "source-preview";
         row.style.order = String(index);
         const preview = row.children[0];
+        const description = sourcePreviewDescription(item) ?? "Source";
         if (preview) {
+            setAttribute(preview, "alt", description);
             if (preview.getAttribute("src") !== item.url)
                 preview.setAttribute("src", item.url);
         }
@@ -248,7 +250,7 @@ export function createImageListView(options) {
             const sourcePreviewImage = document.createElement("img");
             sourcePreviewImage.className = "preview";
             sourcePreviewImage.setAttribute("src", item.url);
-            sourcePreviewImage.alt = "Source";
+            sourcePreviewImage.alt = description;
             const name = document.createElement("div");
             name.className = "item-body";
             name.textContent = "Source";

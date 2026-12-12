@@ -577,9 +577,15 @@ test("画像操作と失敗画像の再試行で選択順序とPDFの完全性�
     assert.equal(viewerThumbnails.children.length, 3, "オンならSourceページを末尾へ表示する");
     assert.equal(document.querySelector("#images").children.at(-1).className, "source-preview");
     const sourceThumbnail = viewerThumbnails.children[2].children[0];
+    const description = sourceThumbnail.getAttribute("aria-description");
+    assert.match(description, /ページ\.pdf/);
+    assert.match(description, /https:\/\/example.com\/view/);
+    assert.equal(document.querySelector("#images").children.at(-1).children[0].alt, description);
+    assert.equal(viewerThumbnails.children[0].children[0].getAttribute("aria-description"), null);
     sourceThumbnail.dispatch("click");
     assert.equal(viewerPosition.textContent, "3 / 3");
     assert.equal(viewerNext.disabled, true);
+    assert.equal(viewerImage.alt, description);
     const sourceSvg = decodeURIComponent(previewUrl(viewerImage).split(",")[1]);
     assert.match(sourceSvg, /Source/);
     assert.match(sourceSvg, /ページ\.pdf/);

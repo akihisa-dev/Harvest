@@ -41,6 +41,10 @@ export function exportFileBaseName(pageTitle, fallback) {
     }
     return normalize(pageTitle) || normalize(fallback) || "Harvest";
 }
+export function sourcePreviewDescription(item) {
+    return "sourceDescription" in item && typeof item.sourceDescription === "string"
+        ? item.sourceDescription : undefined;
+}
 export function createSourcePreview(selected, format, includeSourcePage, heading, filename) {
     const first = selected[0];
     if (format !== "pdf" || !includeSourcePage || !first)
@@ -53,7 +57,8 @@ export function createSourcePreview(selected, format, includeSourcePage, heading
         return `<text x="${line.x.toFixed(3)}" y="${(layout.height - line.y).toFixed(3)}" font-size="${line.size}"${textLength}${shaping} xml:space="preserve">${escape(line.text)}</text>`;
     }).join("");
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}"><rect width="${layout.width}" height="${layout.height}" fill="white"/><g fill="black" font-family="monospace">${text}</g></svg>`;
-    return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, sourcePage: first.sourcePage, selected: true };
+    return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, sourcePage: first.sourcePage, selected: true,
+        sourceDescription: `${heading} — ${filename} — ${first.sourcePage}` };
 }
 /** Keeps output labels and both preview surfaces tied to the same export selection rules. */
 export function createExportPresentation(options) {

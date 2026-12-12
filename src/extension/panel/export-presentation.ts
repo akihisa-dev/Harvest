@@ -63,13 +63,22 @@ export function exportFileBaseName(pageTitle: string, fallback: string): string 
   return normalize(pageTitle) || normalize(fallback) || "Harvest";
 }
 
+interface SourcePreview extends ImageItem {
+  readonly sourceDescription: string;
+}
+
+export function sourcePreviewDescription(item: ImageItem): string | undefined {
+  return "sourceDescription" in item && typeof item.sourceDescription === "string"
+    ? item.sourceDescription : undefined;
+}
+
 export function createSourcePreview(
   selected: readonly ImageItem[],
   format: ExportFormat,
   includeSourcePage: boolean,
   heading: string,
   filename: string,
-): ImageItem | null {
+): SourcePreview | null {
   const first = selected[0];
   if (format !== "pdf" || !includeSourcePage || !first) return null;
   const layout = createSourcePageLayout({heading, filename, url: first.sourcePage});
@@ -81,7 +90,8 @@ export function createSourcePreview(
     return `<text x="${line.x.toFixed(3)}" y="${(layout.height - line.y).toFixed(3)}" font-size="${line.size}"${textLength}${shaping} xml:space="preserve">${escape(line.text)}</text>`;
   }).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}"><rect width="${layout.width}" height="${layout.height}" fill="white"/><g fill="black" font-family="monospace">${text}</g></svg>`;
-  return {url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, sourcePage: first.sourcePage, selected: true};
+  return {url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, sourcePage: first.sourcePage, selected: true,
+    sourceDescription: `${heading} — ${filename} — ${first.sourcePage}`};
 }
 
 interface ExportPresentationOptions {

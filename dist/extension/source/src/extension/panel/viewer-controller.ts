@@ -1,5 +1,6 @@
 import type { ImageItem } from "../../core/images.js";
 import { t } from "./localization.js";
+import {sourcePreviewDescription} from "./export-presentation.js";
 import type { ImagePreviewLoader } from "../media/image-preview.js";
 import { createViewerImageTransition } from "./viewer-image-transition.js";
 
@@ -160,6 +161,8 @@ export function createViewerController(options: ViewerControllerOptions): Viewer
       const prior = thumbnailStates.get(row);
       if (!prior?.every((value, position) => value === state[position])) {
         setAttribute(button, "aria-current", String(active));
+        const description = sourcePreviewDescription(item);
+        if (description) setAttribute(button, "aria-description", description);
         setAttribute(button, "aria-label", t("thumbnailAria", {index: index + 1, filename: label}));
         if (!prior || prior[1] !== active || prior[3] !== item.kind || prior[4] !== item.sourcePage || prior[5] !== item.previewUrl || prior[6] !== options.previewLoader.generation || prior[7] !== item.fetchSourcePage) {
           options.previewLoader.set(thumbnail, item, active);
@@ -224,7 +227,7 @@ export function createViewerController(options: ViewerControllerOptions): Viewer
     if (pageChanged) resetTransform();
     renderThumbnails(pages, current.url);
     if (pageChanged) imageTransition.show(current, pages, priorImageTransform);
-    elements.image.alt = t("selectedImageAlt", {index: currentIndex + 1});
+    elements.image.alt = sourcePreviewDescription(current) ?? t("selectedImageAlt", {index: currentIndex + 1});
     elements.position.textContent = `${currentIndex + 1} / ${pages.length}`;
     elements.filename.textContent = options.getPageLabel(current);
     const focused = document.activeElement;
