@@ -46,6 +46,40 @@ for(const count of [200,1000]) test(`each actual application render classifies t
     assert.equal(await page.locator(`#viewer-${direction}`).evaluate(button=>document.activeElement===button),true);
     await page.waitForTimeout(350);
   }
+  const source = page.locator("#include-source-page");
+  const position = page.locator("#viewer-position");
+  const thumbnails = page.locator("#viewer-thumbnails button");
+  assert.equal(await thumbnails.count(), count + 1);
+  await thumbnails.first().click();
+  assert.equal(await position.textContent(), `1 / ${count + 1}`);
+  await source.uncheck();
+  assert.equal(await position.textContent(), `1 / ${count}`);
+  assert.equal(await thumbnails.count(), count);
+  await page.evaluate(() => { globalThis.classifications = 0; });
+  await page.locator("#viewer-next").click();
+  assert.equal(await position.textContent(), `2 / ${count}`);
+  assert.equal(await thumbnails.nth(1).getAttribute("aria-current"), "true");
+  assert.equal(await page.evaluate(() => globalThis.classifications), 0);
+
+  // The next navigation must use the changed selection, even without a source page.
+  await page.locator("#viewer-toggle").click();
+  await page.locator("#images > li:first-child").click();
+  await page.locator("#viewer-toggle").click();
+  assert.equal(await thumbnails.count(), count - 1);
+  await page.evaluate(() => { globalThis.classifications = 0; });
+  await thumbnails.nth(2).click();
+  assert.equal(await position.textContent(), `3 / ${count - 1}`);
+  assert.equal(await thumbnails.nth(2).getAttribute("aria-current"), "true");
+  await page.waitForFunction(() => document.querySelector("#viewer-image").dataset.previewUrl === "https://images.example.test/pages/3.jpg");
+  assert.equal(await page.evaluate(() => globalThis.classifications), 0);
+
+  await source.check();
+  assert.equal(await position.textContent(), `3 / ${count}`);
+  assert.equal(await thumbnails.count(), count);
+  await page.evaluate(() => { globalThis.classifications = 0; });
+  await page.locator("#viewer-next").click();
+  assert.equal(await page.evaluate(() => globalThis.classifications), 1);
+  assert.equal(await position.textContent(), `4 / ${count}`);
   assert.equal(await page.locator("#export-format-recommend").isChecked(),true);
   assert.deepEqual(errors,[]);
 });

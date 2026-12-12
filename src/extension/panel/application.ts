@@ -183,7 +183,9 @@ export function createPanelApplication(elements: AppElements) {
       zoomReset: viewerZoomResetButton,
       results: resultsElement,
     },
-    getPages: () => exportPresentation.viewerPages,
+    getPages: () => exportSession.includeSourcePage
+      ? exportPresentation.viewerPages
+      : renderSnapshot?.selected ?? exportSession.selectedItems,
     getPageLabel: previewName,
     isBusy: () => busy,
     getImageCount: () => imageCollection.items.length,
