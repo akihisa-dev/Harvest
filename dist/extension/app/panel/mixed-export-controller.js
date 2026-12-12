@@ -40,11 +40,13 @@ export function createMixedExportController(options) {
         clear: operation.clear, abort: operation.abort, discardIfSelectionChanged: operation.discardIfSelectionChanged,
         async export(settings) {
             let percentage;
+            let direct;
+            const directRecording = (work) => direct ??= usesDirectRecordingDownload(work.selected, work.videoFormat);
             await operation.start({
                 createWork: selected => ({ ...settings, selected, audioFilename: options.getZipFilename(), resolvedImageFormat: settings.resolvedImageFormat ?? resolveImageExportFormat(settings.imageFormat, selected), prepared: new Map(), failed: new Map(), saved: new Set() }),
                 isCompatible: pending => splitSettingsMatch(pending, settings),
                 preparationProgress(work, completed, total) {
-                    if (usesDirectRecordingDownload(work.selected, work.videoFormat))
+                    if (directRecording(work))
                         return `${Math.min(99, Math.floor(100 * work.saved.size / work.selected.length))}%`;
                     return (percentage ??= usesPercentageProgress(work))
                         ? `${Math.floor(90 * (total ? completed / total : 1))}%`
@@ -92,7 +94,7 @@ export function createMixedExportController(options) {
                             run.complete();
                             return;
                         }
-                        if (usesDirectRecordingDownload(work.selected, work.videoFormat)) {
+                        if (directRecording(work)) {
                             let directPercent = Math.floor(100 * work.saved.size / work.selected.length);
                             const reportDownload = (fraction) => {
                                 if (run.stopped)

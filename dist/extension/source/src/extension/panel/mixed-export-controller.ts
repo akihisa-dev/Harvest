@@ -43,11 +43,14 @@ export function createMixedExportController(options: MixedExportControllerOption
     clear:operation.clear,abort:operation.abort,discardIfSelectionChanged:operation.discardIfSelectionChanged,
     async export(settings: SplitExportSettings & {readonly resolvedImageFormat?: ResolvedImageExportFormat}): Promise<void> {
       let percentage: boolean | undefined;
+      let direct: boolean | undefined;
+      const directRecording = (work: MixedExportWork): boolean =>
+        direct ??= usesDirectRecordingDownload(work.selected, work.videoFormat);
       await operation.start({
         createWork:selected => ({...settings,selected,audioFilename:options.getZipFilename(),resolvedImageFormat:settings.resolvedImageFormat ?? resolveImageExportFormat(settings.imageFormat,selected),prepared:new Map<ImageItem,PreparedMixedItem>(),failed:new Map<ImageItem,string>(),saved:new Set<ImageItem>()}),
         isCompatible:pending => splitSettingsMatch(pending,settings),
         preparationProgress(work, completed, total) {
-          if (usesDirectRecordingDownload(work.selected, work.videoFormat)) return `${Math.min(99, Math.floor(100 * work.saved.size / work.selected.length))}%`;
+          if (directRecording(work)) return `${Math.min(99, Math.floor(100 * work.saved.size / work.selected.length))}%`;
           return (percentage ??= usesPercentageProgress(work))
             ? `${Math.floor(90 * (total ? completed / total : 1))}%`
             : total ? `${Math.floor(completed)} / ${total}` : `${work.selected.length} / ${work.selected.length}`;
@@ -86,7 +89,7 @@ export function createMixedExportController(options: MixedExportControllerOption
               currentItem = undefined;
             }
             if (work.selected.every(item => work.saved.has(item))) { run.complete(); return; }
-            if (usesDirectRecordingDownload(work.selected, work.videoFormat)) {
+            if (directRecording(work)) {
               let directPercent = Math.floor(100 * work.saved.size / work.selected.length);
               const reportDownload = (fraction: number): void => {
                 if (run.stopped) return;

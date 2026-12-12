@@ -541,3 +541,54 @@ for (const reason of ['empty', 'partial', 'abort', 'timeout']) {
     assert.equal(statuses.at(-1)[1], 'success');
   });
 }
+
+test('録画の進捗通知で選択一覧を再走査せず、再試行と形式変更では判定を更新する', async t => {
+  const fake = chromeApi(t), progress = [], requests = [];
+  let reads = 0;
+  const recordings = Array.from({length: 50}, (_, i) => {
+    const page = pageUrl.replace('.mp4', '-' + i + '.mp4');
+    const stream = {pageUrl: page, bytes};
+    return {url: streamDownloadUrl(page), sourcePage: page, kind: 'video', selected: true,
+      get stream() { reads++; return stream; }};
+  });
+  let selected = recordings;
+  t.mock.method(globalThis, 'fetch', async (target, options) => {
+    requests.push([target, options.method ?? 'GET']);
+    if (options.method !== 'HEAD') return new Response(null, {status: 403});
+    return new Response(null, {headers: {'content-type': 'video/mp4', 'content-length': String(bytes)}});
+  });
+  const download = fake.api.downloads.download;
+  t.mock.method(fake.api.downloads, 'download', async options => {
+    const id = await download(options);
+    fake.finish(id, id === 41 ? 'interrupted' : 'complete');
+    return id;
+  });
+  const controller = createMixedExportController({
+    getSelectedItems: () => selected, getZipFilename: () => 'meeting.zip', getPdfFilename: () => 'meeting.pdf',
+    isBusy: () => false, isDisposed: () => false, onBusyChange() {}, onCloseViewer() {},
+    onClearSourceUrl() {}, onScrollToFailures() {},
+    onStatus(_message, state, value) { if (state === 'busy') progress.push(value); },
+  });
+  const settings = {imageFormat: 'original', videoFormat: 'original', includeSourcePage: false};
+  await controller.export(settings);
+  assert.equal(controller.pending.saved.size, 40);
+  assert.equal(progress.at(-1), '80%');
+  assert.ok(reads <= selected.length * 5, '進捗通知ごとの再走査をしない');
+  assert.equal(requests.length, 50 + 41);
+  assert.deepEqual(fake.starts.map(entry => entry.url), selected.slice(0, 41).map(item => item.url));
+  progress.length = 0;
+  reads = 0;
+  await controller.export(settings);
+  assert.equal(controller.pending, null);
+  assert.equal(progress[0], '80%');
+  assert.equal(progress.at(-1), '99%');
+  assert.ok(reads >= selected.length && reads <= selected.length + 10 * 4);
+  assert.deepEqual(fake.starts.slice(41).map(entry => entry.url), selected.slice(40).map(item => item.url));
+  assert.equal(requests.length, 50 + 41 + 10 * 2);
+  assert.ok(requests.every(([, method]) => method === 'HEAD'));
+  selected = recordings.slice(0, 1);
+  await controller.export({...settings, videoFormat: 'mp3'});
+  assert.equal(controller.pending.failed.size, 1);
+  assert.deepEqual(requests.at(-1), [selected[0].url, 'GET']);
+  assert.equal(fake.starts.length, 51);
+});
