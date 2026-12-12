@@ -1,15 +1,43 @@
+import {after} from "node:test";
 import {mkdtemp, rm} from "node:fs/promises";
 import {createServer} from "node:http";
 import {chromium} from "playwright";
-import {resourcesFor} from "./resources.mjs";
+import {ResourceScope, resourcesFor} from "./resources.mjs";
 
 export async function temporaryDirectory(t, prefix) {
   return resourcesFor(t).acquire(() => mkdtemp(prefix), directory => rm(directory, {recursive: true, force: true}));
 }
 
-export async function launchBrowser(t, options = {}) {
-  return resourcesFor(t).acquire(
+function acquireBrowser(scope, options) {
+  return scope.acquire(
     () => chromium.launch({channel: "chrome", headless: true, ...options}), browser => browser.close());
+}
+
+export async function launchBrowser(t, options = {}) {
+  return acquireBrowser(resourcesFor(t), options);
+}
+
+// Call once at file scope. Each page gets a new context owned by its test.
+export function pagesForFile() {
+  const file = new ResourceScope();
+  after(() => file.close());
+  let opening;
+  return async (t, options) => {
+    const context = await resourcesFor(t).acquire(async () => {
+      if (!opening) {
+        opening = acquireBrowser(file);
+        const reset = () => { opening = undefined; };
+        opening.then(browser => browser.once("disconnected", reset), reset);
+      }
+      return (await opening).newContext(options);
+    }, async context => {
+      const browser = context.browser();
+      try { await context.close(); }
+      catch (error) { await browser.close(); throw error; }
+      if (!browser.isConnected()) throw new Error("テスト中にChromeとの接続が切れました。");
+    });
+    return context.newPage();
+  };
 }
 
 export async function launchExtensionContext(t, profile, options = {}) {

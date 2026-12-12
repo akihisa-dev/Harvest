@@ -1,10 +1,13 @@
 import {tmpdir} from "node:os";
-import {launchBrowser, temporaryDirectory, launchExtensionContext} from "./support/browser.mjs";
+import {pagesForFile, temporaryDirectory, launchExtensionContext} from "./support/browser.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {resolve, join} from 'node:path';
 import {scanXMedia} from '../dist/extension/app/content/x-media-scan.js';
 import {parseXMedia} from '../dist/extension/core/x-media.js';
+
+const openPage = pagesForFile();
+
 const urls=ids=>ids.map(id=>`https://pbs.twimg.com/media/image${id}?format=jpg&name=orig`);
 function fixture(captured){
  const photo=id=>({id_str:id,extended_entities:{media:[{type:'photo',media_url_https:`https://pbs.twimg.com/media/image${id}.jpg`}]}});
@@ -16,8 +19,7 @@ function fixture(captured){
  window.beginContinuation=()=>{state.urt.bookmarks.entries.push({type:'timelineCursor',content:{cursorType:'Bottom',value:'first'}});state.urt.bookmarks.terminatedStatus.atBottom=false;module.fetchBottom=()=>async()=>{window.changePosts(['1','2','3','4']);state.urt.bookmarks.terminatedStatus.atBottom=true;};};
 }
 for(const captured of [false,true])test(`保持済み投稿を欠落させず現在の一覧順を優先する: captured=${captured}`,async(t)=>{
- const browser=await launchBrowser(t);
-const page=await browser.newPage();await page.route('**/*',r=>r.request().resourceType()==='document'?r.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'}):r.abort());await page.goto('https://x.com/i/history');await page.evaluate(fixture,captured);
+ const page = await openPage(t);await page.route('**/*',r=>r.request().resourceType()==='document'?r.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'}):r.abort());await page.goto('https://x.com/i/history');await page.evaluate(fixture,captured);
 for(const [current,expected] of [[['3','4'],['3','4']],[['1','2','3','4'],['1','2','3','4']],[['2','3'],['1','2','3','4']],[['1','2'],['1','2','3','4']],[['3','4'],['1','2','3','4']]]){
  await page.evaluate(ids=>window.changePosts(ids),current);const snapshot=await page.evaluate(scanXMedia);
  assert.deepEqual(snapshot.posts.map(p=>p.postId),expected);assert.deepEqual(parseXMedia(snapshot).media.map(m=>m.url),urls(expected));

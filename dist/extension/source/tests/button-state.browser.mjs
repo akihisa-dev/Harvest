@@ -1,10 +1,12 @@
-import {startServer, launchBrowser} from "./support/browser.mjs";
+import {startServer, pagesForFile} from "./support/browser.mjs";
 import {serveExtension} from "./support/extension-files.mjs";
 import {redPng} from "./animation-fixtures.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {resolve, sep} from 'node:path';
+
+const openPage = pagesForFile();
 
 test('ボタンのラベルと処理中表示、チェックと中間状態は同じ要素で遷移する', async (t) => {
   const base = resolve('dist/extension');
@@ -25,8 +27,7 @@ test('ボタンのラベルと処理中表示、チェックと中間状態は�
     }
   });
 
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.evaluate(async () => {
     const {setButtonLabel} = await import('/app/panel/button-state.js');
@@ -136,8 +137,7 @@ test('ボタンのラベルと処理中表示、チェックと中間状態は�
 });
 
 test("Enterを押し続けてもURL欄の表示、収集、解析、保存を一度だけ実行する", async t => {
-  const {url} = await serveExtension(t), browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion: "reduce"});
+  const {url} = await serveExtension(t), page = await openPage(t, {reducedMotion: "reduce"});
   await page.addInitScript(() => {
     const tab = {id: 1, url: "https://reader.test/book"};
     window.saves = [];

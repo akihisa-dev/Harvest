@@ -1,8 +1,9 @@
 import {extensionFile} from "./support/extension-files.mjs";
-import {startServer, launchBrowser} from "./support/browser.mjs";
+import {startServer, pagesForFile} from "./support/browser.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
+const openPage = pagesForFile();
 
 async function serve(t, {sharedPoster = false} = {}) {
   const server = await startServer(t, async (request, response) => {
@@ -92,8 +93,7 @@ async function serve(t, {sharedPoster = false} = {}) {
 
 test("shared video posters finish transitions without another load or retained bindings", async (t) => {
   const {server, url} = await serve(t, {sharedPoster: true});
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion: "no-preference"});
+  const page = await openPage(t, {reducedMotion: "no-preference"});
   const errors = [], requests = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("https://images.example.test/**", async route => {
@@ -181,8 +181,7 @@ test("shared video posters finish transitions without another load or retained b
 
 test("viewer drag follows zoom changes and ends at 100%, page changes, and pointercancel", async (t) => {
   const {server, url} = await serve(t);
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion: "reduce"});
+  const page = await openPage(t, {reducedMotion: "reduce"});
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(url);
@@ -270,8 +269,7 @@ test("viewer drag follows zoom changes and ends at 100%, page changes, and point
 
 test("viewer waits for the next preview before its directional transition and honors reduced motion", async (t) => {
   const {server, url} = await serve(t);
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.goto(url);
   await page.waitForFunction(() => Boolean(window.__viewerReady));
   const modeTransition = await page.locator("#viewer").evaluate(element => getComputedStyle(element).transitionProperty);
@@ -310,8 +308,7 @@ test("viewer waits for the next preview before its directional transition and ho
 
 test("viewer retargeting, failed previews and clearing release obsolete image bindings", async (t) => {
   const {server, url} = await serve(t);
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(url);
@@ -374,7 +371,7 @@ test("viewer retargeting, failed previews and clearing release obsolete image bi
 });
 
 for (const input of ["click", "Enter"]) test(`enabled navigation preserves focus after ${input}`, async t => {
-  const {url}=await serve(t),browser=await launchBrowser(t),page=await browser.newPage();
+  const {url} = await serve(t), page = await openPage(t);
   await page.goto(url);await page.waitForFunction(()=>Boolean(window.__viewerReady));
   await page.evaluate(()=>{
     window.__viewerFixture.pages.push({...window.__viewerFixture.pages[1],url:'https://images.example.test/3.jpg'});
@@ -390,7 +387,7 @@ for (const input of ["click", "Enter"]) test(`enabled navigation preserves focus
 });
 
 test("navigation reuses one fresh page snapshot and preserves Source and zoom reset at boundaries", async t => {
-  const {url}=await serve(t),browser=await launchBrowser(t),page=await browser.newPage();
+  const {url} = await serve(t), page = await openPage(t);
   await page.goto(url);await page.waitForFunction(()=>Boolean(window.__viewerReady));
   const read=()=>page.evaluate(()=>({reads:window.__pageReads,position:document.querySelector('#position').textContent,url:document.querySelector('#image').dataset.previewUrl,zoom:document.querySelector('#zoom-reset').textContent,nextDisabled:document.querySelector('#next').disabled,previousDisabled:document.querySelector('#previous').disabled}));
   await page.locator('#zoom-in').click();assert.equal((await read()).zoom,'125%');
@@ -416,8 +413,7 @@ test("navigation reuses one fresh page snapshot and preserves Source and zoom re
 
 test("failed previews opened during cooldown clear old layers and retry from the same thumbnail", async t => {
   const {url} = await serve(t, {sharedPoster: true});
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion: "no-preference"});
+  const page = await openPage(t, {reducedMotion: "no-preference"});
   let failures = 0;
   await page.route("https://images.example.test/**", async route => {
     if (route.request().url().endsWith("failed.gif") && ++failures === 1) {
@@ -456,7 +452,7 @@ test("failed previews opened during cooldown clear old layers and retry from the
 });
 
 test("viewer boundary navigation moves focus to the enabled direction", async t => {
-  const {url} = await serve(t), browser = await launchBrowser(t), page = await browser.newPage();
+  const {url} = await serve(t), page = await openPage(t);
   await page.goto(url);
   await page.waitForFunction(() => Boolean(window.__viewerReady));
   await page.locator("#next").focus();
@@ -492,8 +488,7 @@ test("viewer boundary navigation moves focus to the enabled direction", async t 
 });
 
 test("long drags keep the fitted image visible on both axes and allow immediate reversal", async t => {
-  const {url} = await serve(t), browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion: "reduce"});
+  const {url} = await serve(t), page = await openPage(t, {reducedMotion: "reduce"});
   await page.goto(url);
   await page.waitForFunction(() => window.__viewerReady && document.querySelector("#image").naturalWidth);
   const stage = page.locator("#stage");
@@ -526,8 +521,7 @@ test("long drags keep the fitted image visible on both axes and allow immediate 
 });
 
 test("zoomed image stays in view after stage resizing and releases its resize observer", async t => {
-  const {url} = await serve(t), browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion: "reduce"});
+  const {url} = await serve(t), page = await openPage(t, {reducedMotion: "reduce"});
   await page.addInitScript(() => {
     const observers = new Set();
     window.stageObservers = observers;

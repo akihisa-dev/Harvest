@@ -1,12 +1,13 @@
-import {launchBrowser} from "./support/browser.mjs";
+import {pagesForFile} from "./support/browser.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 
+const openPage = pagesForFile();
+
 test("removed collection links lose their marker in a real DOM", async (t) => {
   const moduleSource = await readFile(new URL("../dist/extension/app/content/collection-mode.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.setContent('<a id="target" href="https://example.test/target">Target</a><a id="keyboard" href="https://example.test/keyboard">Keyboard</a>');
   await page.evaluate(async source => {
     window.collectionMessages = [];
@@ -67,8 +68,7 @@ test("removed collection links lose their marker in a real DOM", async (t) => {
 
 test("href changes clear old collection markers and reject stale results in a real DOM", async (t) => {
   const moduleSource = await readFile(new URL("../dist/extension/app/content/collection-mode.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.setContent('<a id="target" href="https://example.test/a">Target</a>');
   await page.evaluate(async source => {
     const port = {
@@ -112,8 +112,7 @@ test("href changes clear old collection markers and reject stale results in a re
 
 test("page layout shifts reposition persistent and hovered collection glows", async (t) => {
   const moduleSource = await readFile(new URL("../dist/extension/app/content/collection-mode.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.setContent('<a id="target" href="https://example.test/layout">Target</a>');
   await page.evaluate(async source => {
     const port = {
@@ -159,7 +158,7 @@ test("page layout shifts reposition persistent and hovered collection glows", as
 
 for (const change of ['push', 'replace', 'back', 'forward', 'hash', 'pagehide']) test(`収集は同一文書の${change}で終了し通常クリックへ戻る`, async t => {
   const source = await readFile(new URL('../dist/extension/app/content/collection-mode.js', import.meta.url), 'utf8');
-  const browser = await launchBrowser(t), page = await browser.newPage({reducedMotion: 'reduce'});
+  const page = await openPage(t, {reducedMotion: 'reduce'});
   await page.route('https://fixture.test/**', route => route.fulfill({contentType: 'text/html', body: '<a id="target" href="/target">Target</a>'}));
   await page.goto('https://fixture.test/first');
   await page.evaluate(async ({source, change}) => {
@@ -193,10 +192,9 @@ for (const change of ['push', 'replace', 'back', 'forward', 'hash', 'pagehide'])
 
 test("keyboard collection announces actions and uses distinct outlines in forced colors", async t => {
   const source = await readFile(new URL("../dist/extension/app/content/collection-mode.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
   for (const locale of ["ja", "en"]) {
     const labels = JSON.parse(await readFile(new URL("../_locales/" + locale + "/messages.json", import.meta.url), "utf8"));
-    const page = await browser.newPage({forcedColors: "active", reducedMotion: "reduce"});
+    const page = await openPage(t, {forcedColors: "active", reducedMotion: "reduce"});
     await page.setContent('<a href="https://example.test/link" aria-label="Reader">Go</a>');
     await page.evaluate(async ({source, labels}) => {
       window.clicks = [];
@@ -236,14 +234,13 @@ test("keyboard collection announces actions and uses distinct outlines in forced
     await page.evaluate(() => window.disconnect());
     assert.equal(await link.evaluate(a => a.outerHTML), original);
     assert.equal(await page.locator('[role=status],[data-harvest-collection-hover],[data-harvest-collection-marker]').count(), 0);
-    await page.close();
+    await page.context().close();
   }
 });
 
 test("未解析の Shadow DOM リンクでもフォーカス・ホバー中のリンク先変更に追従する", async t => {
   const source = await readFile(new URL("../dist/extension/app/content/collection-mode.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion: "reduce"});
+  const page = await openPage(t, {reducedMotion: "reduce"});
   await page.setContent('<div id="host"></div><button>Outside</button>');
   await page.evaluate(async source => {
     const root = document.querySelector("#host").attachShadow({mode: "open"});

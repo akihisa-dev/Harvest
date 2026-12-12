@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {serveExtension} from './support/extension-files.mjs';
-import {launchBrowser} from './support/browser.mjs';
+import {pagesForFile} from './support/browser.mjs';
+
+const openPage = pagesForFile();
 
 for (const format of ['jpg', 'png']) for (const phase of ['decode', 'encode']) test(`実Chromeで${format}の${phase}返答前に中止し再変換できる`, async t => {
-  const {url} = await serveExtension(t), browser = await launchBrowser(t), page = await browser.newPage();
+  const {url} = await serveExtension(t), page = await openPage(t);
   await page.goto(url);
   const result = await page.evaluate(async ({format, phase}) => {
     const {convertImage} = await import('/app/media/image-format.js');

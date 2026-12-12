@@ -1,12 +1,13 @@
-import {launchBrowser} from "./support/browser.mjs";
+import {pagesForFile} from "./support/browser.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {scanXMedia} from '../dist/extension/app/content/x-media-scan.js';
 import {parseXMedia} from '../dist/extension/core/x-media.js';
 
+const openPage = pagesForFile();
+
 test('受信監視なしで現在の一覧だけを復元し、追加・別一覧・個別投稿を区別する', async (t) => {
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route('https://x.com/**', r => r.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'}));
   await page.goto('https://x.com/i/history');
   await page.evaluate(() => {
@@ -45,8 +46,7 @@ test('受信監視なしで現在の一覧だけを復元し、追加・別一�
 });
 
 for (const selector of [false,true]) test(`Xの配信コードのURT構造で現在の一覧と引用を復元する（selector=${selector}）`, async (t) => {
-  const browser=await launchBrowser(t);
-  const page=await browser.newPage();
+  const page = await openPage(t);
   await page.route('https://x.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'}));
   await page.goto('https://x.com/i/history');
   await page.evaluate(selector=>{
@@ -68,8 +68,7 @@ for (const selector of [false,true]) test(`Xの配信コードのURT構造で現
 });
 
 test('別々の解析の間にDOMとXの投稿表から先頭が消えても、同じ一覧の前後を保持する',async(t)=>{
-  const browser=await launchBrowser(t);
-  const page=await browser.newPage();
+  const page = await openPage(t);
   await page.route('https://x.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'}));
   await page.goto('https://x.com/i/history');
   await page.evaluate(()=>{
@@ -102,8 +101,7 @@ test('別々の解析の間にDOMとXの投稿表から先頭が消えても、�
 });
 
 test('現在の一覧が読めても同じ世代の受信済みページを捨てない',async(t)=>{
-  const browser=await launchBrowser(t);
-  const page=await browser.newPage();
+  const page = await openPage(t);
   await page.route('https://x.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'}));
   await page.goto('https://x.com/i/history');
   await page.evaluate(()=>{

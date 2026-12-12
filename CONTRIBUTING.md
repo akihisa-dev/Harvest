@@ -93,6 +93,8 @@ Streamの保存確認は例外として、`tests/support/stream-site.mjs`の仮�
 
 画面テストのブラウザー、一時プロファイル、ローカルサーバーは [tests/support/browser.mjs](tests/support/browser.mjs) の関数へテストのコンテキスト `t` を渡して作成します。[resources.mjs](tests/support/resources.mjs) が取得の逆順で解放するため、準備途中の失敗でも後片付けが実行され、解放の一つが失敗しても残りを処理します。テストごとの画面操作と期待値は各テストに置きます。
 
+同じ起動条件で独立した画面を繰り返し検査するファイルでは、`pagesForFile()` をファイルの先頭で一度だけ呼び、Chromeの起動と終了をまとめます。返された関数は呼び出しごとに新しいブラウザーコンテキストを作り、Cookieや保存領域を分離します。各テストの終了時にコンテキストを閉じ、Chromeが途中で切断された場合は失敗を報告し、次の呼び出しで起動し直します。実拡張機能や個別の起動条件を使うテストは専用のChromeを起動します。
+
 配布物をHTTPで読み込むテストは [extension-files.mjs](tests/support/extension-files.mjs) で配布フォルダー内のファイルを配信します。`pnpm test` と `pnpm test:ui` はビルド済みの内容を検証するため、ソースを変更した後は先に `pnpm build` を実行します。`pnpm verify:full` はこの順序を含めて実行します。
 
 [短いパネルの保存テスト](tests/short-panel-export.browser.mjs)では、日英それぞれ7寸法で保存準備・中止・失敗・再試行・ZIP保存を1回ずつ実行します。操作時の配色は最小寸法の暗色から寸法ごとに交互に変え、準備前・準備中・中止後・再試行待ち・保存後の配置は各寸法で明暗ともに確認します。

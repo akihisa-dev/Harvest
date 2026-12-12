@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
-import {launchBrowser} from './support/browser.mjs';
+import {pagesForFile} from './support/browser.mjs';
+
+const openPage = pagesForFile();
 
 async function startCollection(page) {
   const source = await readFile(new URL('../dist/extension/app/content/collection-mode.js', import.meta.url), 'utf8');
@@ -21,7 +23,7 @@ async function mark(page, locator, url) {
 }
 
 test('ネストと動的Shadow Root内のscrollに発光が追従し、削除・終了時に購読を解放する', async t => {
-  const browser=await launchBrowser(t),page=await browser.newPage({reducedMotion:'reduce'});
+  const page = await openPage(t, {reducedMotion:'reduce'});
   await page.setContent('<div id="outer"></div>');
   await page.evaluate(() => {
     window.scrollSubscriptions=new Map();
@@ -64,7 +66,7 @@ test('ネストと動的Shadow Root内のscrollに発光が追従し、削除・
 
 
 test('祖先overflowの縦横・入れ子の表示範囲で発光を切り取り、完全に隠れると消し再表示する', async t => {
-  const browser=await launchBrowser(t),page=await browser.newPage({viewport:{width:600,height:600},reducedMotion:'reduce'});
+  const page = await openPage(t, {viewport:{width:600,height:600},reducedMotion:'reduce'});
   await page.setContent(`<style>body{margin:0;background:white}#outer{position:absolute;left:100px;top:200px;width:220px;height:120px;overflow:auto;border:2px solid black}#inner{width:400px;height:260px;overflow:hidden}a{display:block;margin:10px;width:160px;height:40px;color:black;background:#eee}#spacer{height:400px;width:600px}</style><div id="outer"><div id="inner"><a href="https://example.test/clipped">Clip target</a><div id="spacer"></div></div></div>`);
   await startCollection(page);
   await mark(page,page.getByText('Clip target',{exact:true}),'https://example.test/clipped');
@@ -108,7 +110,7 @@ test('祖先overflowの縦横・入れ子の表示範囲で発光を切り取り
 
 
 for (const viewportOverflow of ['html','body']) test(`ページ全体の${viewportOverflow}スクロールで可視リンクの発光を隠さない`, async t => {
-  const browser=await launchBrowser(t),page=await browser.newPage({viewport:{width:600,height:600},reducedMotion:'reduce'});
+  const page = await openPage(t, {viewport:{width:600,height:600},reducedMotion:'reduce'});
   await page.setContent(`<!doctype html><style>html{overflow:${viewportOverflow === 'html' ? 'auto' : 'visible'}}body{margin:0;height:${viewportOverflow === 'html' ? '2200px' : '100vh'};overflow:${viewportOverflow === 'body' ? 'auto' : 'visible'}}a{position:absolute;left:100px;top:1200px;display:block;width:160px;height:40px;background:#eee}#spacer{height:2200px}</style><a href="https://example.test/scrolled">Scrolled target</a><div id="spacer"></div>`);
   await startCollection(page);
   await page.evaluate(()=>scrollTo(0,1000));
@@ -128,9 +130,8 @@ for (const viewportOverflow of ['html','body']) test(`ページ全体の${viewpo
 });
 
 test("キーボードの収集枠もスクロール領域内だけに表示し、再表示と停止に追従する", async t => {
-  const browser = await launchBrowser(t);
   for (const shadow of [false, true]) {
-    const page = await browser.newPage({reducedMotion: "reduce"});
+    const page = await openPage(t, {reducedMotion: "reduce"});
     await page.setContent('<div style="position:absolute;left:50px;top:100px">Other</div><div id="host"></div>');
     await page.evaluate(shadow => {
       const host = document.querySelector("#host");
@@ -166,6 +167,6 @@ test("キーボードの収集枠もスクロール領域内だけに表示し�
     await page.evaluate(() => window.disconnectCollection());
     assert.equal(await page.locator("[data-harvest-collection-focus-clip],[data-harvest-collection-clip],[data-harvest-collection-hover]").count(), 0);
     assert.equal(await link.evaluate(a => a.outerHTML), original);
-    await page.close();
+    await page.context().close();
   }
 });

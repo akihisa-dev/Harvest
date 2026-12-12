@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFile} from "node:fs/promises";
-import {launchBrowser} from "./support/browser.mjs";
+import {pagesForFile} from "./support/browser.mjs";
+
+const openPage = pagesForFile();
 
 const image = name => `https://cdn.example.test/pages/${name}.png`;
 
 test("外部CSSの生成・表示された前後の疑似要素を収集し、重複と非表示を除く", async t => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t), page = await browser.newPage();
+  const page = await openPage(t);
   const active = (selector, name) => `${selector}{content:"";display:block;width:20px;height:20px;background-image:url("${image(name)}")}`;
   const css = active(".before::before", "before") + active(".after::after", "after")
     + active(".shared::before", "shared") + `.shared{background-image:url("${image("shared")}")}`
@@ -50,7 +52,7 @@ test("外部CSSの生成・表示された前後の疑似要素を収集し、�
 
 test("疑似要素のCSSOM変更・削除で古い根拠を除き、共有URLと遅れて表示された背景を保つ", async t => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t), page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   await page.setContent('<base href="https://reader.test/"><main></main><div id="host"></div>');
   const result = await page.evaluate(async source => {
@@ -85,7 +87,7 @@ test("疑似要素のCSSOM変更・削除で古い根拠を除き、共有URLと
 
 test("5000要素の疑似要素走査は重複をまとめ、分割処理と20秒期限内の完了を維持する", {timeout: 25000}, async t => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t), page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   await page.setContent('<base href="https://reader.test/"><main></main>');
   const result = await page.evaluate(async source => {
@@ -115,7 +117,7 @@ test("5000要素の疑似要素走査は重複をまとめ、分割処理と20�
 
 test("疑似要素のcontent画像は外部CSSから収集し、文字列・非表示・削除済みURLを除く", async t => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t), page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("https://**/*", route => {
     const url = route.request().url();
     if (url.endsWith('/sheet.css')) return route.fulfill({contentType: 'text/css', body:

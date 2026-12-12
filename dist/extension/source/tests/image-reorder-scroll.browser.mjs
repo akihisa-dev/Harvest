@@ -1,8 +1,10 @@
 import {extensionFile} from "./support/extension-files.mjs";
-import {startServer, launchBrowser} from "./support/browser.mjs";
+import {startServer, pagesForFile} from "./support/browser.mjs";
 import assert from "node:assert/strict";
 import {resolve} from "node:path";
 import test from "node:test";
+
+const openPage = pagesForFile();
 
 async function serve(t) {
   const server = await startServer(t, async (request, response) => {
@@ -89,8 +91,7 @@ async function serve(t) {
 for (const reducedMotion of ["reduce", "no-preference"])
   test(`ドラッグの挿入先はスクロール・列数変更へ追従し、全行の反復計測をしない (${reducedMotion})`, async (t) => {
     const {server, url} = await serve(t);
-    const browser = await launchBrowser(t);
-    const page = await browser.newPage({viewport: {width: 900, height: 700}, reducedMotion});
+    const page = await openPage(t, {viewport: {width: 900, height: 700}, reducedMotion});
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const settle = () => page.evaluate(async () => {

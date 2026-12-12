@@ -1,4 +1,4 @@
-import {launchBrowser} from "./support/browser.mjs";
+import {pagesForFile} from "./support/browser.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
@@ -7,10 +7,11 @@ import {ImageCollection} from "../dist/extension/core/image-collection.js";
 import {collectPageMedia} from "../dist/extension/core/page-media.js";
 import {redPng} from "./animation-fixtures.mjs";
 
+const openPage = pagesForFile();
+
 test("audioのsourceを収集せず、画像の初期選択とpicture・videoのsourceを保つ", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   for (const mode of ["audio", "mixed", "video", "picture"]) {
     await page.setContent('<base href="https://example.test/"><main></main>');
@@ -74,8 +75,7 @@ test("audioのsourceを収集せず、画像の初期選択とpicture・videoの
 
 test("CSSのurl境界を読み、クエリ・括弧・エスケープを保って保存候補を重複させない", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   for (const single of [true, false]) {
     await page.setContent('<base href="https://example.test/"><div class="page"></div>');
@@ -135,8 +135,7 @@ test("CSSのurl境界を読み、クエリ・括弧・エスケープを保っ�
 
 test("初回走査中・待機中に既存ホストへ追加されたRootを発見し、削除・closedを除く", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.setContent('<div id="before"></div><div id="during"></div><div id="waiting"></div><div id="removed"></div><div id="closed"></div>');
   const result = await page.evaluate(async source => {
     const moduleUrl = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
@@ -179,8 +178,7 @@ test("初回走査中・待機中に既存ホストへ追加されたRootを発�
 
 test("本文・script・styleとShadow DOMのText更新を所有要素へ反映する", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   await page.setContent('<main></main><div id="host"></div>');
   const result = await page.evaluate(async source => {
@@ -230,8 +228,7 @@ test("本文・script・styleとShadow DOMのText更新を所有要素へ反映�
 
 test("本文候補は属性更新で失われず、追加・削除と共有する根拠を反映する", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.setContent('<main></main><div id="host"></div>');
   const result = await page.evaluate(async source => {
     const moduleUrl = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
@@ -274,8 +271,7 @@ test("本文候補は属性更新で失われず、追加・削除と共有す�
 
 test("実ブラウザーでopen Shadow DOMを再帰走査し、短時間の変更を反映する", async (t) => {
   const moduleSource = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   await page.setContent('<base href="https://example.test/books/viewer"><div id="host"></div><div id="closed-host"></div>');
   const images = await page.evaluate(async source => {
@@ -336,8 +332,7 @@ test("実ブラウザーでopen Shadow DOMを再帰走査し、短時間の変�
 
 test("初回noneの背景をCSSOMで追加すると通常DOMとopen Shadow DOMから収集する", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   for (const mode of ["style", "insert", "replace"]) {
     await page.setContent('<main></main><div id="host"></div>');
@@ -381,8 +376,7 @@ test("初回noneの背景をCSSOMで追加すると通常DOMとopen Shadow DOM�
 
 test("結果確定前にCSS変更で消えた背景の根拠を更新し、共有URLと未適用CSSを保つ", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   for (const mode of ["remove", "text", "cssom-change", "cssom-none", "shared"]) {
     await page.setContent('<main></main><div id="host"></div>');
@@ -439,8 +433,7 @@ test("結果確定前にCSS変更で消えた背景の根拠を更新し、共�
 
 test("実Chromeの本文URLで句読点を除き、URL自身の括弧・クエリと最終拡張子を保持する", async (t) => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("**/*", route => route.abort());
   await page.setContent('<base href="https://example.test/"><main></main>');
   const base = "https://cdn.example.test/";
@@ -475,7 +468,7 @@ test("実Chromeの本文URLで句読点を除き、URL自身の括弧・クエ�
 
 test('復号済みのDOM・JSON画像URLにHTML実体参照の復号を重ねない', async t => {
   const source = await readFile(new URL('../dist/extension/app/content/page-scan.js', import.meta.url), 'utf8');
-  const browser = await launchBrowser(t), page = await browser.newPage();
+  const page = await openPage(t);
   await page.route('**/*', route => route.abort());
   for (const extension of ['jpg', 'png', 'gif']) {
     for (const mode of ['json', 'text', 'attribute', 'img', 'combined', 'html']) {
@@ -505,7 +498,7 @@ test('復号済みのDOM・JSON画像URLにHTML実体参照の復号を重ねな
 
 test("srcset末尾の区切りをChromeと同じURLとして収集・初期選択する", async t => {
   const source = await readFile(new URL("../dist/extension/app/content/page-scan.js", import.meta.url), "utf8");
-  const browser = await launchBrowser(t), page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("https://example.test/**", route => route.fulfill({contentType: "image/png", body: redPng}));
   for (const [srcset, path] of [
     ["/one.png,", "/one.png"], ["/one.png,,,", "/one.png"], ["/one.png,,, \t", "/one.png"],
@@ -533,10 +526,8 @@ test("srcset末尾の区切りをChromeと同じURLとして収集・初期選�
 
 test('実DOMのsrcset末尾NBSPはDPRに関係なく正しいURLだけを収集する', async t => {
   const source = await readFile(new URL('../dist/extension/app/content/page-scan.js', import.meta.url), 'utf8');
-  const browser = await launchBrowser(t);
   for (const deviceScaleFactor of [1, 2]) {
-    const context = await browser.newContext({deviceScaleFactor});
-    const page = await context.newPage();
+    const page = await openPage(t, {deviceScaleFactor});
     await page.route('**/*', route => route.fulfill({contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgQIAK53X/QAAAABJRU5ErkJggg==', 'base64')}));
     await page.setContent('<base href="https://example.test/"><img id="image">');
     const result = await page.evaluate(async source => {
@@ -550,6 +541,6 @@ test('実DOMのsrcset末尾NBSPはDPRに関係なく正しいURLだけを収集�
     }, source);
     assert.equal(result.current, `https://example.test/${deviceScaleFactor === 1 ? 'small.jpg' : 'large.jpg%C2%A0'}`);
     assert.deepEqual(new Set(result.scan.images), new Set([result.current, 'https://example.test/large.jpg%C2%A0']));
-    await context.close();
+    await page.context().close();
   }
 });

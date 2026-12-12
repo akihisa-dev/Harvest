@@ -1,7 +1,9 @@
 import {extensionFile} from "./support/extension-files.mjs";
-import {startServer, launchBrowser} from "./support/browser.mjs";
+import {startServer, pagesForFile} from "./support/browser.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
+
+const openPage = pagesForFile();
 
 async function serve(t) {
   const server = await startServer(t, async (request, response) => {
@@ -56,8 +58,7 @@ async function serve(t) {
 
 test("viewer thumbnail wheel only cancels when it changes the image", async (t) => {
   const {server, url} = await serve(t);
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.goto(url);
   await page.waitForFunction(() => Boolean(window.__viewer));
   const wheel = (deltaX, deltaY) => page.locator("#thumbnails").evaluate((list, [x, y]) => {
@@ -92,8 +93,7 @@ test("viewer thumbnail wheel only cancels when it changes the image", async (t) 
 
 test("サムネイルのEnter・Space選択と再描画でフォーカスを維持し、削除後は残存項目へ移す", async (t) => {
   const {server, url} = await serve(t);
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage({reducedMotion:"reduce"});
+  const page = await openPage(t, {reducedMotion:"reduce"});
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(url);

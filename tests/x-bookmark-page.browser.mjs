@@ -1,4 +1,4 @@
-import {launchBrowser, temporaryDirectory, launchExtensionContext} from "./support/browser.mjs";
+import {pagesForFile, temporaryDirectory, launchExtensionContext} from "./support/browser.mjs";
 import {join, resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
@@ -6,6 +6,8 @@ import test from 'node:test';
 import {fetchXBookmarkPage} from '../dist/extension/app/content/x-bookmark-page.js';
 import {scanXMedia} from '../dist/extension/app/content/x-media-scan.js';
 import {parseXMedia} from '../dist/extension/core/x-media.js';
+
+const openPage = pagesForFile();
 
 function installFixture(mode) {
       const photo=id=>({id_str:id,extended_entities:{media:[{type:'photo',media_url_https:`https://pbs.twimg.com/media/image${id}.jpg`}]}});
@@ -32,8 +34,7 @@ function installFixture(mode) {
 }
 
 for (const mode of ['end','stalled','failed','timeout','changed','likes','ambiguous']) test(`スクロールせずXの続き取得を使い未読み込み画像を復元する: ${mode}`,async(t)=>{
-  const browser=await launchBrowser(t);
-  const page=await browser.newPage();
+  const page = await openPage(t);
   await page.route('https://x.com/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><main></main>'}));
   await page.goto('https://x.com/i/history');
   await page.evaluate(installFixture,mode);

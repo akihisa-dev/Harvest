@@ -1,9 +1,11 @@
-import {launchBrowser} from "./support/browser.mjs";
+import {pagesForFile} from "./support/browser.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import test from "node:test";
+
+const openPage = pagesForFile();
 
 const extensionRoot = resolve(process.env.HARVEST_TEST_EXTENSION_DIR ?? fileURLToPath(new URL("../dist/extension/", import.meta.url)));
 const modules = Object.fromEntries(await Promise.all(["page-scan", "x-page-state", "x-media-scan", "../core/x-media"].map(async name =>
@@ -12,8 +14,7 @@ const post = (id, content) => `<article data-testid="tweet" id="post-${id}"><a r
 const photo = name => `<a role="link" href="/user/status/123/photo/1"><img src="https://pbs.twimg.com/media/${name}.jpg" width="40" height="40"></a>`;
 
 test("履歴画面で遅れて表示される投稿と引用の複数写真・動画を読み取る", async (t) => {
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("https://x.com/**", route => route.fulfill({contentType: "text/html", body: "<!doctype html><main></main>"}));
   await page.route("https://pbs.twimg.com/**", route => route.abort());
   await page.goto("https://x.com/i/history");
@@ -60,8 +61,7 @@ test("履歴画面で遅れて表示される投稿と引用の複数写真・�
 });
 
 test("Xの対象投稿IDを待機・DOM・再生情報の全経路で照合し、他投稿を代用しない", async (t) => {
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("https://x.com/**", route => route.fulfill({contentType: "text/html", body: "<!doctype html><title>Post</title>"}));
   await page.route("https://pbs.twimg.com/**", route => route.abort());
   await page.route("https://video.twimg.com/**", route => route.abort());
@@ -164,8 +164,7 @@ test("Xの対象投稿IDを待機・DOM・再生情報の全経路で照合し�
 });
 
 test("X専用取得では汎用走査を省き、投稿照合・最新のタイトルと通常一覧の候補を保つ", async t => {
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage();
+  const page = await openPage(t);
   await page.route("https://x.com/**", route => route.fulfill({contentType: "text/html", body:
     "<!doctype html><title>old</title>" + post("123", '<img src="/image.jpg">')}));
   await page.goto("https://x.com/user/status/123");

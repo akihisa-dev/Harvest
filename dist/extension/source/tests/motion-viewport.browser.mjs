@@ -3,7 +3,10 @@ import {tmpdir} from "node:os";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {extensionFile} from "./support/extension-files.mjs";
-import {launchBrowser,startServer} from "./support/browser.mjs";
+import {pagesForFile,startServer} from "./support/browser.mjs";
+
+const openPage = pagesForFile();
+
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j+ioAAAAASUVORK5CYII=","base64");
 for(const count of [200,1000]) test(`ordered list motion measures visible rows and retains exit previews (${count})`,async t=>{
   const server=await startServer(t,async(request,response)=>{
@@ -32,7 +35,7 @@ for(const count of [200,1000]) test(`ordered list motion measures visible rows a
     }
     try{const file=await extensionFile(path);response.writeHead(200,{"content-type":file.contentType});response.end(file.body)}catch{response.writeHead(404).end()}
   });
-  const browser=await launchBrowser(t),page=await browser.newPage({viewport:{width:1220,height:800},reducedMotion:"no-preference"});
+  const page = await openPage(t, {viewport:{width:1220,height:800},reducedMotion:"no-preference"});
   const errors=[];page.on("pageerror",error=>errors.push(error.message));
   await page.addInitScript(()=>{window.previewErrors=0;document.addEventListener('error',event=>{if(event.target instanceof HTMLImageElement)window.previewErrors++},true)});
   await page.route("https://images.example.test/**",route=>route.fulfill({contentType:"image/png",body:png}));

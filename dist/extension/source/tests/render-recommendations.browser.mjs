@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {serveExtension, extensionFile} from "./support/extension-files.mjs";
-import {launchBrowser} from "./support/browser.mjs";
+import {pagesForFile} from "./support/browser.mjs";
+
+const openPage = pagesForFile();
+
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j+ioAAAAASUVORK5CYII=","base64");
 for(const count of [200,1000]) test(`each actual application render classifies the selection once (${count})`,async t=>{
-  const {url}=await serveExtension(t),browser=await launchBrowser(t),page=await browser.newPage({viewport:{width:1220,height:800}});
+  const {url} = await serveExtension(t), page = await openPage(t, {viewport:{width:1220,height:800}});
   const errors=[];page.on("pageerror",error=>errors.push(error.message));
   // Instrument served module functions, leaving product files and their behavior unchanged.
   await page.route("**/core/export-recommendations.js",async route=>{

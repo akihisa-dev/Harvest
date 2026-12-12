@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {serveExtension, extensionFile} from "./support/extension-files.mjs";
-import {launchBrowser, startServer} from "./support/browser.mjs";
+import {pagesForFile, startServer} from "./support/browser.mjs";
+
+const openPage = pagesForFile();
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j+ioAAAAASUVORK5CYII=", "base64");
 
 for (const count of [200, 1000]) test(`selection and viewer navigation update only changed rows (${count})`, async t => {
   const {url} = await serveExtension(t);
-  const browser = await launchBrowser(t);
-  const page = await browser.newPage({viewport: {width: 1220, height: 800}});
+  const page = await openPage(t, {viewport: {width: 1220, height: 800}});
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(count => {
@@ -84,7 +85,7 @@ test("row snapshots retain mutable metadata, busy, failed, order and preview cha
     try { const file = await extensionFile(path); response.writeHead(200, {"content-type": file.contentType}); response.end(file.body); }
     catch { response.writeHead(404).end(); }
   });
-  const browser = await launchBrowser(t); const page = await browser.newPage({reducedMotion: "reduce"});
+  const page = await openPage(t, {reducedMotion: "reduce"});
   await page.goto(`http://127.0.0.1:${server.address().port}/test.html`);
   await page.waitForFunction(() => Boolean(window.fixture));
   const state = await page.evaluate(() => {
@@ -105,7 +106,7 @@ test("row snapshots retain mutable metadata, busy, failed, order and preview cha
 });
 
 test("rescanning the same public page reconnects reused list and viewer previews", async t => {
-  const {url}=await serveExtension(t),browser=await launchBrowser(t),page=await browser.newPage({viewport:{width:1220,height:800}});
+  const {url} = await serveExtension(t), page = await openPage(t, {viewport:{width:1220,height:800}});
   const errors=[];page.on("pageerror",error=>errors.push(error.message));
   await page.addInitScript(()=>{
     localStorage.setItem("harvest.includeSourcePage","false");
@@ -135,8 +136,7 @@ test("rescanning the same public page reconnects reused list and viewer previews
 });
 
 test("selection leaves unrelated group labels and geometry intact while rescans still animate changes", async t => {
-  const {url} = await serveExtension(t), browser = await launchBrowser(t);
-  const page = await browser.newPage({viewport: {width: 360, height: 800}, reducedMotion: "no-preference"});
+  const {url} = await serveExtension(t), page = await openPage(t, {viewport: {width: 360, height: 800}, reducedMotion: "no-preference"});
   await page.addInitScript(() => {
     const tab = {id: 1, url: "https://source.example.test/gallery"};
     window.urls = Array.from({length: 200}, (_, i) => "https://images.example.test/set-" + Math.floor(i / 2) + "/page-" + (i % 2) + ".jpg");
