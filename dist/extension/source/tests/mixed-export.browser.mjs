@@ -62,3 +62,26 @@ test('ビュアーでのPDFとZIPの保存拒否後は失敗一覧へ戻り、�
   assert.equal((await saved(format)).filename.endsWith(format === 'pdf' ? '.pdf' : '.zip'), true);
  }
 });
+
+test('PDF出典設定は選択した静止画がある場合だけ再表示し、選択解除中も設定を保持する', async t => {
+ const {page, scan} = await animationPanel(t, new Map([
+  ['/red.png', [redPng, 'image/png']], ['/g.gif', [animatedGif, 'image/gif']], ['/movie.mp4', [mp4Bytes, 'video/mp4']],
+ ]));
+ await page.locator('#export-format-pdf').check();
+ const source = page.locator('#include-source-page');
+ await source.check();
+ await scan(['/red.png', '/g.gif', '/movie.mp4']);
+ assert.equal(await page.locator('.source-preview').count(), 1);
+ for (const kind of ['MP4', 'GIF']) {
+  await page.locator('#all-selection').uncheck();
+  await page.locator('.group-chip').filter({hasText: kind}).locator('input').check();
+  assert.equal(await source.isVisible(), false);
+  assert.equal(await page.locator('.source-preview').count(), 0);
+  assert.equal(await page.locator('#export-format-pdf').isChecked(), true);
+  await page.locator('.group-chip').filter({hasText: 'PNG'}).locator('input').check();
+  assert.equal(await source.isVisible(), true);
+  assert.equal(await source.isChecked(), true);
+  assert.equal(await page.locator('.source-preview').count(), 1);
+  await page.locator('#all-selection').check();
+ }
+});

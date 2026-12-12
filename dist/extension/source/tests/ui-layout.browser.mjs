@@ -641,6 +641,8 @@ test("real Chrome keeps the large viewer beside vertical controls across panel s
             });
             assert.equal(await page.locator("#image-export-formats").isVisible(), true, `${caseName}: mixed media must keep image format choices visible`);
             assert.equal(await page.locator("#video-export-formats").isVisible(), true, `${caseName}: mixed media must show video format choices`);
+            // A source page only applies to selected stills. The initial mixed group can be video only.
+            await page.locator("#all-selection").check();
             // Exhaustive settings cover the changed short panels and the narrow
             // normal-height control; unchanged desktop sizes keep one representative.
             const coverSettings = height <= 540 || width <= 400;

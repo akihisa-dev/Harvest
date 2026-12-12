@@ -150,7 +150,7 @@ export function createAppView(elements: AppElements, positionOf: (item: ImageIte
       choice.input.checked = choice.format === format;
     }
     for (const choice of elements.videoExportFormatInputs) {choice.input.disabled=busy;choice.input.checked=choice.format === snapshot.export.videoFormat;}
-    sourcePageOption.hidden = outputFormat !== "pdf" || (items.length>0 && !items.some(isStillImage));
+    sourcePageOption.hidden = outputFormat !== "pdf" || (items.length > 0 && !selected.some(isStillImage));
     scanButton.dataset["scanning"] = String(scanRunning);
     setButtonLabel(scanButton, t(scanRunning ? "scanStop" : "scan"));
     if (scanRunning) scanButton.setAttribute("aria-label", t("scanStop"));
