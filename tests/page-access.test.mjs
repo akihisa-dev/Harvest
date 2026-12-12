@@ -95,6 +95,57 @@ for (const stop of ["close", "timeout", "abort"]) {
   });
 }
 
+test("録画iframeは同じURLの検査だけを共有し、拒否・再解析と文書の出典は混ぜない", async t => {
+  const url = "https://example.com/page";
+  const base = "https://contoso.sharepoint.com/sites/team/_layouts/15/stream.aspx?id=/sites/team/docs/";
+  const first = base + "a.mp4", second = base + "b.mp4";
+  const state = fixture(t);
+  const frames = [first, second, first, first, first].map((page, index) => ({
+    frameId:index + 1, documentId:`frame-${index}`,
+    result:{url:page, title:`title-${index}`, framePath:[index], images:["https://example.test/player.jpg"],
+      media:[{kind:"video", url:"https://example.test/playback.mp4"}]},
+  }));
+  chrome.scripting.executeScript = async ({target, func}) => {
+    if (!target.allFrames) return [{documentId:"main", result:func.name === "scanDocument"
+      ? {url, title:"outer", images:[], hasFrames:true} : url}];
+    if (func.name === "scanDocument") return [...frames].reverse();
+    return frames.map(({frameId, documentId, result}, index) => ({
+      frameId, documentId:index === 3 ? "reloaded" : documentId,
+      result:{url:index === 4 ? second : result.url, sourcePage:result.url + "#source-" + index},
+    }));
+  };
+  const calls = [];
+  let denied = true;
+  t.mock.method(globalThis, "fetch", async (target, options) => {
+    const file = new URL(target).searchParams.get("SourceUrl").split("/").at(-1);
+    calls.push([file, options.method ?? "GET", options.headers?.Range, options.credentials, options.redirect]);
+    if (file === "a.mp4") {
+      if (denied) return new Response(null, {status:403});
+      if (options.method === "HEAD") return new Response(null, {status:405});
+      return new Response(null, {status:206, headers:{"content-type":"video/mp4", "content-range":"bytes 0-0/100"}});
+    }
+    return new Response(null, {headers:{"content-type":"video/mp4", "content-length":"200"}});
+  });
+  const head = name => [name, "HEAD", undefined, "include", "error"];
+  const rejected = await scanTab(8);
+  assert.deepEqual(calls, [head("a.mp4"), head("b.mp4")]);
+  for (const index of [0, 2]) {
+    assert.deepEqual(rejected.frames[index].media, []);
+    assert.deepEqual(rejected.frames[index].images, []);
+  }
+  assert.equal(rejected.frames[1].media[0].stream.bytes, 200);
+  calls.length = 0;
+  denied = false;
+  const scan = await scanTab(8);
+  assert.deepEqual(calls, [head("a.mp4"), head("b.mp4"), ["a.mp4", "GET", "bytes=0-0", "include", "error"]]);
+  assert.deepEqual(scan.frames.map(frame => frame.title), ["title-0", "title-1", "title-2"]);
+  assert.deepEqual(scan.frames.map(frame => frame.sourcePage), [first + "#source-0", second + "#source-1", first + "#source-2"]);
+  assert.deepEqual(scan.frames.map(frame => frame.media[0].stream), [
+    {pageUrl:first, bytes:100}, {pageUrl:second, bytes:200}, {pageUrl:first, bytes:100},
+  ]);
+  assert.equal(state.removed.size, 0);
+});
+
 function mediaSnapshot(url, candidates = [], observed = []) {
   return {url, limited: false, posts: [{key: 'post:123', postId: '123', observed,
     roots: [{requireIdentity: false, player: false, value: {tweet: {rest_id: '123', legacy: {extended_entities: {

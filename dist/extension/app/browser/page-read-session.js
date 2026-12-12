@@ -108,7 +108,7 @@ export class PageReadSession {
         });
         return this.scanRecording(page);
     }
-    async scanRecording(page, signal = this.signal) {
+    async scanRecording(page, signal = this.signal, checks) {
         if (!isStreamRecordingPage(page.url))
             return page;
         // A generic Office document viewer must not be mistaken for a recording.
@@ -117,7 +117,10 @@ export class PageReadSession {
         if (!/\/stream\.aspx$/i.test(url.pathname) && !libraryRecording && !hasSelectedMp4(url)
             && !page.hasRecordingPlayer && !page.media?.some(item => item.kind === "video"))
             return page;
-        const stream = await inspectStreamRecording(page.url, signal);
+        // Only the permission check is shared. Keep each document's evidence and position.
+        const check = checks?.get(page.url) ?? inspectStreamRecording(page.url, signal);
+        checks?.set(page.url, check);
+        const stream = await check;
         const downloadUrl = streamDownloadUrl(page.url);
         return { ...page, images: [], media: [{ url: downloadUrl, kind: "video", stream }], hasFrames: false };
     }
@@ -138,11 +141,12 @@ export class PageReadSession {
                     });
                     if (signal.aborted)
                         return;
+                    const checks = new Map();
                     const scans = await Promise.all(rawScans.map(async (entry) => {
                         if (!isPageScan(entry.result) || !isStreamRecordingPage(entry.result.url))
                             return entry;
                         try {
-                            return { ...entry, result: await this.scanRecording(entry.result, signal) };
+                            return { ...entry, result: await this.scanRecording(entry.result, signal, checks) };
                         }
                         catch {
                             // An inaccessible recording must not fall back to playback URLs.

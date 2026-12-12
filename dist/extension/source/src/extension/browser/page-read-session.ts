@@ -6,7 +6,7 @@ import { readFrameLocation } from "../content/frame-location.js";
 import { waitForXPage } from "../content/x-page-state.js";
 import { scanXMedia } from "../content/x-media-scan.js";
 import type { XMediaSnapshot } from "../../core/x-media.js";
-import {hasSelectedMp4, isStreamRecordingPage, streamDownloadUrl} from "../../core/stream-recording.js";
+import {hasSelectedMp4, isStreamRecordingPage, streamDownloadUrl, type StreamRecording} from "../../core/stream-recording.js";
 import {inspectStreamRecording} from "./stream-recording.js";
 
 const pageMovedMessage = "解析中にページが移動しました。もう一度解析してください。";
@@ -111,14 +111,17 @@ export class PageReadSession {
     return this.scanRecording(page);
   }
 
-  private async scanRecording(page: PageScan, signal = this.signal): Promise<PageScan> {
+  private async scanRecording(page: PageScan, signal = this.signal, checks?: Map<string, Promise<StreamRecording>>): Promise<PageScan> {
     if (!isStreamRecordingPage(page.url)) return page;
     // A generic Office document viewer must not be mistaken for a recording.
     const url = new URL(page.url);
     const libraryRecording = /\/Forms\/AllItems\.aspx$/i.test(url.pathname) && streamDownloadUrl(page.url) !== null;
     if (!/\/stream\.aspx$/i.test(url.pathname) && !libraryRecording && !hasSelectedMp4(url)
       && !page.hasRecordingPlayer && !page.media?.some(item => item.kind === "video")) return page;
-    const stream = await inspectStreamRecording(page.url, signal);
+    // Only the permission check is shared. Keep each document's evidence and position.
+    const check = checks?.get(page.url) ?? inspectStreamRecording(page.url, signal);
+    checks?.set(page.url, check);
+    const stream = await check;
     const downloadUrl = streamDownloadUrl(page.url)!;
     return {...page, images: [], media: [{url: downloadUrl, kind: "video", stream}], hasFrames: false};
   }
@@ -138,9 +141,10 @@ export class PageReadSession {
             target: {tabId: this.tabId, allFrames: true}, func: scanDocument, args: ["", true],
           });
           if (signal.aborted) return;
+          const checks = new Map<string, Promise<StreamRecording>>();
           const scans = await Promise.all(rawScans.map(async entry => {
             if (!isPageScan(entry.result) || !isStreamRecordingPage(entry.result.url)) return entry;
-            try { return {...entry, result: await this.scanRecording(entry.result, signal)}; }
+            try { return {...entry, result: await this.scanRecording(entry.result, signal, checks)}; }
             catch {
               // An inaccessible recording must not fall back to playback URLs.
               return {...entry, result: {...entry.result, images: [], media: []}};
