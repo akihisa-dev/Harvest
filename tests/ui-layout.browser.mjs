@@ -571,14 +571,29 @@ test("real Chrome keeps the large viewer beside vertical controls across panel s
           assert.equal(zoomControl.border, "1px", `${caseName}: zoom control must have one outer border`);
           assert.equal(zoomControl.gap, "0px", `${caseName}: zoom buttons must form one control`);
           assert.deepEqual(zoomControl.buttonBorders, ["0px", "0px", "0px"], `${caseName}: zoom buttons must not have separate borders`);
-          const zoomLabels = await page.evaluate(() => {
-            const reset = document.querySelector("#viewer-zoom-reset");
-            document.querySelector("#viewer-zoom-in").click();
-            const increased = reset.textContent;
-            document.querySelector("#viewer-zoom-out").click();
-            return {increased, restored: reset.textContent};
-          });
-          assert.deepEqual(zoomLabels, {increased: "125%", restored: "100%"}, `${caseName}: side buttons must change the percentage`);
+          const resetZoom = page.locator("#viewer-zoom-reset");
+          const sizes = width === 320 && height === 300 ? [[400, 300], [320, 400], [320, 300]] : [[width, height]];
+          for (const [viewerWidth, viewerHeight] of sizes) {
+            await page.setViewportSize({width: viewerWidth, height: viewerHeight});
+            const size = `${caseName} viewer ${viewerWidth}x${viewerHeight}`;
+            for (const selector of ["#viewer-next", "#viewer-zoom-in", "#viewer-thumbnails button[aria-current=true]", "#export"]) {
+              assert.ok(await page.locator(selector).evaluate(button => {
+                const box = button.getBoundingClientRect();
+                return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+              }), `${size}: ${selector} center is reachable`);
+            }
+            await page.locator("#viewer-zoom-in").click();
+            assert.equal(await resetZoom.textContent(), "125%", size);
+            await page.locator("#viewer-zoom-out").click();
+            assert.equal(await resetZoom.textContent(), "100%", size);
+            await page.locator("#viewer-zoom-in").press("Enter");
+            await resetZoom.click();
+            assert.equal(await resetZoom.textContent(), "100%", size);
+            await page.locator("#viewer-thumbnails button").nth(1).click();
+            assert.match(await page.locator("#viewer-position").textContent(), /^2 \/ /, size);
+            await page.locator("#viewer-previous").press("Space");
+            assert.match(await page.locator("#viewer-position").textContent(), /^1 \/ /, size);
+          }
           const firstResultCount = await page.locator("#images img").count();
           const secondPendingFixture = {...imageFixture(4, 1), pending: true};
           await page.evaluate(value => { window.__harvestScanFixture = value; }, secondPendingFixture);
