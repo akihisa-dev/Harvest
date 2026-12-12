@@ -159,6 +159,22 @@ test('通信障害と時間切れを権限不足と表示せず、中止はそ�
   await assert.rejects(inspectStreamRecording(pageUrl, controller.signal), {name: 'AbortError'});
 });
 
+test('録画の汎用バイナリでは添付名の末尾だけでMP4を認識する', async t => {
+  const fake = chromeApi(t);
+  let name;
+  head(t, () => new Response(null, {headers: {'content-type': 'application/octet-stream', 'content-disposition': 'attachment; ' + name}}));
+  for (name of ['filename="Team meeting.mp4 minutes.pdf"', 'filename="Team meeting.mp4; minutes.pdf"',
+    'filename="meeting.pdf"; note="other.mp4"', 'filename="movie.mp4"; filename*=UTF-8\'\'minutes.pdf',
+    'filename="first.mp4"; filename="second.mp4"', 'filename="broken.mp4']) {
+    await assert.rejects(downloadManagedRecording({pageUrl}, 'movie.mp4', new AbortController().signal), /動画以外/);
+    assert.equal(fake.starts.length, 0);
+  }
+  for (name of ['filename="Team; meeting.MP4"; size=123', 'filename=meeting.mp4', 'filename="Team \\"A\\".mp4"',
+    "filename*=UTF-8''%E4%BC%9A%E8%AD%B0%2Emp4", "filename=abc.mp4; filename*=UTF-8''Team%20meeting.mp4"]) {
+    assert.deepEqual(await inspectStreamRecording(pageUrl), {pageUrl});
+  }
+});
+
 test('MP4添付名のある汎用バイナリだけを録画として扱い、不明な容量は推定しない', async t => {
   head(t, () => new Response(null, {headers: {'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="meeting.mp4"'}}));
   assert.deepEqual(await inspectStreamRecording(pageUrl), {pageUrl});

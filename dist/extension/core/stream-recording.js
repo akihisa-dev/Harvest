@@ -1,8 +1,42 @@
 /** The declared MP4 response contract, shared by HEAD and bounded GET. */
 export function isStreamMp4Content(contentType, disposition) {
     const type = contentType?.split(";")[0]?.trim().toLowerCase();
-    return type === "video/mp4" || (type === "application/octet-stream"
-        && /filename\*?\s*=.*\.mp4(?:[";\s]|$)/i.test(disposition ?? ""));
+    if (type === "video/mp4")
+        return true;
+    if (type !== "application/octet-stream" || !disposition)
+        return false;
+    // A quoted value may itself contain spaces, semicolons and escaped quotes.
+    // Consume whole parameters so an unrelated field cannot supply an extension.
+    const parts = /(?:^|;)\s*([^;=\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^";]*))\s*(?=;|$)/gy;
+    const names = new Map();
+    let at = disposition.indexOf(";");
+    if (/^\s*filename\*?\s*=/i.test(disposition))
+        at = 0;
+    if (at < 0)
+        return false;
+    while (at < disposition.length) {
+        parts.lastIndex = at;
+        const part = parts.exec(disposition);
+        if (!part)
+            return false;
+        at = parts.lastIndex;
+        const key = part[1].toLowerCase();
+        if (key !== "filename" && key !== "filename*")
+            continue;
+        if (names.has(key))
+            return false;
+        let name = part[2]?.replace(/\\(.)/g, "$1") ?? part[3].trim();
+        if (key === "filename*") {
+            try {
+                name = decodeURIComponent(name.replace(/^[^']*'[^']*'/, ""));
+            }
+            catch {
+                return false;
+            }
+        }
+        names.set(key, name);
+    }
+    return /\.mp4$/i.test(names.get("filename*") ?? names.get("filename") ?? "");
 }
 function recordingPage(value) {
     try {
