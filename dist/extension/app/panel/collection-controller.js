@@ -41,7 +41,7 @@ export function createCollectionController(options) {
         }
         const session = {
             name: `harvest-collection:${crypto.randomUUID()}`,
-            phase: "preparing", tabId: null, port: null, analyzedUrl: null,
+            phase: "preparing", tabId: null, sourceUrl: null, port: null, analyzedUrl: null,
         };
         pendingConnections.set(session.name, session);
         activeSession = session;
@@ -54,8 +54,13 @@ export function createCollectionController(options) {
             if (tab?.id === undefined || !isWebUrl(tab.url))
                 throw new Error(options.noPageError);
             session.tabId = tab.id;
+            session.sourceUrl = tab.url;
             session.phase = "injecting";
-            await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: captureCollectionLinks, args: [session.name] });
+            const [injection] = await chrome.scripting.executeScript({
+                target: { tabId: tab.id }, func: captureCollectionLinks, args: [session.name, tab.url],
+            });
+            if (injection?.result === false)
+                throw new Error("ページが移動しました。収集を開始し直してください。");
         }
         catch (error) {
             if (activeSession !== session)
@@ -76,6 +81,13 @@ export function createCollectionController(options) {
         session.phase = "connected";
         if (options.isDisposed() || session !== activeSession || port.sender?.tab?.id !== session.tabId) {
             port.disconnect();
+            return;
+        }
+        const connectedUrl = port.sender?.tab?.url;
+        if (connectedUrl !== undefined && connectedUrl !== session.sourceUrl) {
+            stop();
+            port.disconnect();
+            options.onError(new Error("ページが移動しました。収集を開始し直してください。"));
             return;
         }
         session.port?.disconnect();

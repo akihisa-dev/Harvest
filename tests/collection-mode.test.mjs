@@ -537,3 +537,19 @@ test("ホバーの残像は3個までで、終了・中止・切断で描画と�
     fixture.restore();
   }
 });
+
+test("開始URLと異なる文書やハッシュでは接続前に終了してクリックを奪わない", () => {
+  const fixture = setup();
+  try {
+    const expected = location.href;
+    for (const changed of [expected + "#moved", "https://other.test/"]) {
+      location.href = changed;
+      assert.equal(captureCollectionLinks("test-session", expected), false);
+      assert.equal(fixture.observer, undefined);
+      assert.deepEqual(fixture.click(new Anchor("/picked")), {prevented: 0, stopped: 0});
+    }
+    location.href = expected;
+    assert.equal(captureCollectionLinks("test-session", expected), true);
+    assert.deepEqual(fixture.click(new Anchor("/picked")), {prevented: 1, stopped: 1});
+  } finally { fixture.restore(); }
+});

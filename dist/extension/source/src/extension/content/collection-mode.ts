@@ -3,9 +3,10 @@
  * Keep the implementation self-contained because Chrome serializes the function
  * passed to scripting.executeScript before running it in the page.
  */
-export function captureCollectionLinks(session: string): void {
-  const port = chrome.runtime.connect({name: session});
+export function captureCollectionLinks(session: string, expectedUrl?: string): boolean {
   const initialPage = location.href;
+  if (expectedUrl !== undefined && initialPage !== expectedUrl) return false;
+  const port = chrome.runtime.connect({name: session});
   let ended = false;
   let navigationTimer: number | undefined;
   const navigation = (window as Window & {navigation?: EventTarget}).navigation;
@@ -567,4 +568,5 @@ export function captureCollectionLinks(session: string): void {
   document.addEventListener("pointerout", onLeave, true);
   document.addEventListener("scroll", onScroll, true);
   window.addEventListener("resize", onResize);
+  return true;
 }

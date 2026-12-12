@@ -2,7 +2,7 @@ import { captureCollectionLinks } from "../content/collection-mode.js";
 
 interface CollectionPort {
   name: string;
-  sender?: {tab?: {id?: number}};
+  sender?: {tab?: {id?: number; url?: string}};
   postMessage(message: {busy: boolean; pdfUrl: string | null; canExport: boolean}): void;
   disconnect(): void;
   onMessage: {addListener(listener: (message: unknown) => void): void};
@@ -36,6 +36,7 @@ interface CollectionSession {
   readonly name: string;
   phase: "preparing" | "injecting" | "connected";
   tabId: number | null;
+  sourceUrl: string | null;
   port: CollectionPort | null;
   analyzedUrl: string | null;
 }
@@ -80,7 +81,7 @@ export function createCollectionController(options: CollectionControllerOptions)
     }
     const session: CollectionSession = {
       name: `harvest-collection:${crypto.randomUUID()}`,
-      phase: "preparing", tabId: null, port: null, analyzedUrl: null,
+      phase: "preparing", tabId: null, sourceUrl: null, port: null, analyzedUrl: null,
     };
     pendingConnections.set(session.name, session);
     activeSession = session;
@@ -91,8 +92,12 @@ export function createCollectionController(options: CollectionControllerOptions)
       if (activeSession !== session || options.isDisposed()) return;
       if (tab?.id === undefined || !isWebUrl(tab.url)) throw new Error(options.noPageError);
       session.tabId = tab.id;
+      session.sourceUrl = tab.url;
       session.phase = "injecting";
-      await chrome.scripting.executeScript({target: {tabId: tab.id}, func: captureCollectionLinks, args: [session.name]});
+      const [injection] = await chrome.scripting.executeScript({
+        target: {tabId: tab.id}, func: captureCollectionLinks, args: [session.name, tab.url],
+      });
+      if (injection?.result === false) throw new Error("ページが移動しました。収集を開始し直してください。");
     } catch (error) {
       if (activeSession !== session) return;
       stop();
@@ -109,6 +114,13 @@ export function createCollectionController(options: CollectionControllerOptions)
     session.phase = "connected";
     if (options.isDisposed() || session !== activeSession || port.sender?.tab?.id !== session.tabId) {
       port.disconnect();
+      return;
+    }
+    const connectedUrl = port.sender?.tab?.url;
+    if (connectedUrl !== undefined && connectedUrl !== session.sourceUrl) {
+      stop();
+      port.disconnect();
+      options.onError(new Error("ページが移動しました。収集を開始し直してください。"));
       return;
     }
     session.port?.disconnect();

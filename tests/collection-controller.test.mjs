@@ -26,10 +26,10 @@ function setup() {
     click() { this.listeners.get("click")?.(); },
   };
 
-  function connect(name, tabId) {
+  function connect(name, tabId, url) {
     const port = {
       name,
-      sender: {tab: {id: tabId}},
+      sender: {tab: {id: tabId, url}},
       messages: [],
       disconnectCount: 0,
       onMessageListener: undefined,
@@ -409,3 +409,24 @@ test("受信値がnullや不正な型でも収集状態を壊さない", async (
     fixture.restore();
   }
 });
+
+for (const stage of ["injection", "connection"]) {
+  test(`照会後に同じタブから移動した場合、収集を開始しない: ${stage}`, async () => {
+    const fixture = setup();
+    try {
+      fixture.executeScript = async ({args: [name, expected]}) => {
+        assert.equal(expected, "https://example.test/view");
+        if (stage === "injection") return [{result: false}];
+        const port = fixture.connect(name, 7, expected + "#next");
+        port.send({url: "https://example.test/page"});
+        assert.equal(port.disconnectCount, 1);
+        return [{result: true}];
+      };
+      await fixture.controller.toggle();
+      assert.equal(fixture.controller.session, null);
+      assert.equal(fixture.button.attributes.get("aria-pressed"), "false");
+      assert.deepEqual(fixture.scans, []);
+      assert.match(fixture.errors[0].message, /ページが移動/);
+    } finally { fixture.restore(); }
+  });
+}
