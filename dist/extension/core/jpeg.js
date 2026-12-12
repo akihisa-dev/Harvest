@@ -121,19 +121,21 @@ export function inspectJpegStructure(bytes) {
             }
         }
         // Scan data ends at the next marker, except escaped bytes and restart markers.
-        let scanDataBytes = 0;
+        let hasScanData = false;
         while (offset < bytes.length) {
-            if (byte(offset) !== 0xff) {
-                scanDataBytes += 1;
-                offset += 1;
+            if (bytes[offset] !== 0xff) {
+                hasScanData = true;
+                do {
+                    offset++;
+                } while (offset < bytes.length && bytes[offset] !== 0xff);
                 continue;
             }
             const markerStart = offset++;
-            while (byte(offset) === 0xff)
-                offset += 1;
-            const next = byte(offset);
+            while (bytes[offset] === 0xff)
+                offset++;
+            const next = bytes[offset] ?? -1;
             if (next === 0) {
-                scanDataBytes += 1;
+                hasScanData = true;
                 offset += 1;
                 continue;
             }
@@ -144,7 +146,7 @@ export function inspectJpegStructure(bytes) {
             offset = markerStart;
             break;
         }
-        if (scanDataBytes === 0)
+        if (!hasScanData)
             return null;
         scanCount += 1;
     }

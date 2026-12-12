@@ -12,7 +12,7 @@
 
 ## PDFと出典ページ
 
-[pdf-types.ts](pdf-types.ts) は画像ページと出典ページの入力形式、[jpeg.ts](jpeg.ts) は再圧縮せず使えるJPEGの判定を担当します。
+[pdf-types.ts](pdf-types.ts) は画像ページと出典ページの入力形式、[jpeg.ts](jpeg.ts) は再圧縮せず使えるJPEGの判定を担当します。走査データでは通常のバイト列を次のマーカーまでまとめて読みます。エスケープされたバイトは画像データに含め、再開マーカーだけの空の走査は拒否します。構造の確認後も、直接埋め込むJPEGはブラウザーで画素を展開して確認します。
 
 [pdf.ts](pdf.ts) は既存の公開関数と型を保つ窓口で、PDF全体のページ順を組み立てます。画像ページの検証と配置は [pdf-image-page.ts](pdf-image-page.ts)、出典ページの文字配置・字形・文字検索用対応表は [pdf-source-page.ts](pdf-source-page.ts)、PDF部品の組み立てとオブジェクト位置表の作成は [pdf-objects.ts](pdf-objects.ts) が担当します。PDF 1.3/1.5の画像ページでは、幅または高さが14,400を超える場合に画像の画素寸法を保ち、MediaBoxと配置行列を同じ倍率で縮小します。Blob出力では画像のバイト列をBlobの部品として渡し、オブジェクト位置表をその長さから計算します。`createPdfFromJpegs()`は従来どおりPDF全体を1つのUint8Arrayとして返します。通信側はPDFの組み立てを経由せず、JPEGの判定を直接利用します。
 
