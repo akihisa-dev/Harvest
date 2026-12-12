@@ -61,3 +61,26 @@ test('毎回推奨で開き、同じパネルの選択は再解析後も維持�
  await expectFormats(page, 'pdf', 'original');
  assert.deepEqual(errors, []);
 });
+
+test('設定領域の取得を拒否されても初期化し、変更の保存失敗を伝えて操作を続ける', async t => {
+ const {page, scan} = await animationPanel(t, new Map([['/red.png', [redPng, 'image/png']]]));
+ await page.addInitScript(() => {
+  Object.defineProperty(window, 'localStorage', {
+   configurable: true,
+   get() { throw new DOMException('Unavailable', 'SecurityError'); },
+  });
+ });
+ await page.reload();
+ await expectFormats(page, 'recommend', 'recommend');
+ const include = page.locator('#include-source-page');
+ assert.equal(await include.isChecked(), false);
+ await scan(['/red.png']);
+ await page.locator('#export-format-pdf').check();
+ await include.check();
+ assert.match(await page.locator('#status').innerText(), /出典ページの設定を保存できませんでした/);
+ assert.equal(await include.isChecked(), true);
+ assert.equal(await page.locator('.source-preview').count(), 1);
+ await scan(['/red.png'], 'rescan');
+ assert.equal(await include.isChecked(), true);
+ assert.equal(await page.locator('#export').isEnabled(), true);
+});

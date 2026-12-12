@@ -1,7 +1,7 @@
 const sourcePagePreferenceKey = "harvest.includeSourcePage";
-export function saveSourcePagePreference(include, storage = localStorage) {
+export function saveSourcePagePreference(include, storage) {
     try {
-        storage.setItem(sourcePagePreferenceKey, String(include));
+        (storage ?? localStorage).setItem(sourcePagePreferenceKey, String(include));
         return true;
     }
     catch {
