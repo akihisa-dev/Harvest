@@ -1,4 +1,4 @@
-import {cp, copyFile, mkdir, rm, writeFile} from "node:fs/promises";
+import {copyFile, mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 import {projectRoot, readJson} from "../lib/project.mjs";
 import {assertExtensionVersion} from "../lib/extension-version.mjs";
@@ -22,7 +22,7 @@ export async function buildExtension(root = projectRoot) {
     await copyRuntimeModules(stage);
     await buildBookmarkCaptureEntry(stage);
     await copyVendorLibraries(root, stage);
-    await cp(join(stage, ".compiled", "core"), join(stage, "core"), {recursive: true});
+    await rename(join(stage, ".compiled", "core"), join(stage, "core"));
     for (const [source, destination] of [...applicationAssets(), ...await correspondingSource(root)]) {
       const target = join(stage, destination);
       await mkdir(dirname(target), {recursive: true});

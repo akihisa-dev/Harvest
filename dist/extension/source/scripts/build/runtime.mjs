@@ -1,5 +1,5 @@
 import {spawnSync} from "node:child_process";
-import {copyFile, mkdir, readFile, readdir, writeFile} from "node:fs/promises";
+import {mkdir, readFile, readdir, rename, writeFile} from "node:fs/promises";
 import {dirname, join, sep} from "node:path";
 import {copyJxlVendor, rewriteJxlAdapter, verifyJxlPackage} from "../jxl-build.mjs";
 import {resolveMediabunny} from "../build-imports.mjs";
@@ -39,7 +39,10 @@ export async function copyRuntimeModules(stage) {
       : join(stage, "app", file === "app.js" ? "index.js" : file);
     await mkdir(dirname(destination), { recursive: true });
     const code = await readFile(source, "utf8");
-    await writeFile(destination, resolveMediabunny(code, destination, stage));
+    const resolved = resolveMediabunny(code, destination, stage);
+    // Both paths are inside the same private build stage.
+    if (resolved === code) await rename(source, destination);
+    else await writeFile(destination, resolved);
     if (modulePath === "workers/jxl-codec.js") {
       await rewriteJxlAdapter(destination, "../vendor");
     }

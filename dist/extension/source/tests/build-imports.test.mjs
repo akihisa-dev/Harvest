@@ -39,6 +39,23 @@ test("missing relative import targets are rejected", async (t) => {
   await assert.rejects(checkRelativeImports([importer], directory), /import先が配布物にありません/);
 });
 
+test("変換不要なコンパイル結果は作業領域内で移動し、両方の入口の内容と配置を保つ", async t => {
+  const root = await mkdtemp(join(tmpdir(), "harvest-runtime-"));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const input = join(root, ".compiled", "extension");
+  await mkdir(input, {recursive: true});
+  const entries = [
+    ["app.js", join("app", "index.js"), '// "harvest-vendor-mediabunny"\r\nexport const name = "画面";\r\n'],
+    ["background.js", "background.js", "export const background = true;\n"],
+  ];
+  for (const [file, , code] of entries) await writeFile(join(input, file), code);
+  await copyRuntimeModules(root);
+  for (const [file, destination, code] of entries) {
+    assert.deepEqual(await readFile(join(root, destination)), Buffer.from(code));
+    await assert.rejects(readFile(join(input, file)), {code: "ENOENT"});
+  }
+});
+
 test("Mediabunny imports resolve across callers and quoting without touching unrelated text", async t => {
   const root = await mkdtemp(join(tmpdir(), "harvest-vendor-imports-"));
   t.after(() => rm(root, {recursive: true, force: true}));

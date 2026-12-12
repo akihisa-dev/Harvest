@@ -39,6 +39,8 @@ Windowsでは既存の配布ZIPを置き換える前に、一時ZIPを開き直�
 
 [scripts/build.mjs](scripts/build.mjs) はコマンドの入口です。[build/pipeline.mjs](scripts/build/pipeline.mjs) がコンパイルから配布までの順序を、[build/runtime.mjs](scripts/build/runtime.mjs) が実行コード・ページ注入用スクリプト・同梱ライブラリの配置を担当します。これらのモジュールを読み込むだけではビルドを開始しません。
 
+コンパイル結果はビルドごとの一時領域内で配置します。`core/` はディレクトリごと移動し、`extension/` のJavaScriptはすべて構文解析してMediabunnyの参照を解決します。変換不要ならファイルを移動し、JXLの参照は配置後に変換します。準備が完了するまで既存の配布物には触れません。
+
 [build/artifact-plan.mjs](scripts/build/artifact-plan.mjs) は画面・画像と対応ソースの配置先を定義し、生成と `check:build` が同じ定義を参照します。対応ソースには `src/` のTypeScriptと指定したREADME、`third_party/` の通知と来歴を収録します。文書や第三者資料の追加時はこの一覧も更新してください。ローカルのログや一時ファイルは元の場所に残し、配布物に含めません。`scripts/` と `tests/` の下に追加する補助モジュールも階層を保って収録し、検査では正本との内容一致を確認します。`SOURCE.md`は対応ソース側にも同名で収録し、配布ソースからの再ビルドでも入力が欠けないようにします。ソースと生成コードの依存検査は [lib/module-references.mjs](scripts/lib/module-references.mjs) の構文解析を共用し、WorkerへのURL参照と実行時importを区別します。
 
 `tests/pre-push.test.mjs` と `tests/store-assets.test.mjs` は開発リポジトリのフックと掲載画像を使うため、開発側の `pnpm test` で実行し、配布ソースからは除外します。ライセンスと対応ソースの照合は `tests/distribution-source.test.mjs` として配布ソースにも残します。取り出したソースの検証手順は [SOURCE.md](SOURCE.md) に記載しています。
