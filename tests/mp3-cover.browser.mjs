@@ -1,3 +1,4 @@
+import {readStoredZipBytes} from './support/stored-zip-reader.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {animationPanel, readCompletedDownload} from './support/animation-panel.mjs';
@@ -76,12 +77,8 @@ test('MP3個別保存と混在ZIPに動画のカバーを埋め込み、取得�
   assert.ok(playback.pixel[0] > 240 && playback.pixel[1] < 15 && playback.pixel[2] < 15);
   assert.ok(playback.duration > .15 && playback.duration < .35);
   const zip = await download('cover.png', true);
-  let at = 0, embedded;
-  while (zip.readUInt32LE(at) === 0x04034b50) {
-    const size = zip.readUInt32LE(at + 22), start = at + 30 + zip.readUInt16LE(at + 26);
-    if (zip.subarray(at + 30, start).toString().endsWith('.mp3')) embedded = zip.subarray(start, start + size);
-    at = start + size;
-  }
+  const embedded = readStoredZipBytes(zip).find(entry => entry.name.endsWith('.mp3'))?.bytes;
+  assert.ok(embedded, 'ZIP contains the MP3 track');
   assert.deepEqual(readCover(embedded).image, cover.image);
   assert.equal(readCover(embedded).title, '涼宮ハルヒ 🎵_001');
   for (const preview of [null, 'missing.png', 'broken.png']) {

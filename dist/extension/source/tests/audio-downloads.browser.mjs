@@ -1,3 +1,4 @@
+import {readStoredZipBytes} from './support/stored-zip-reader.mjs';
 import {basename, join} from "node:path";
 import {tmpdir} from "node:os";
 import {mediaFixturePage} from "./support/media-fixture-page.mjs";
@@ -5,16 +6,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {animationPanel, readCompletedDownload} from './support/animation-panel.mjs';
 import {redPng} from './animation-fixtures.mjs';
-
-function entries(bytes) {
-  const result = []; let at = 0;
-  while (bytes.readUInt32LE(at) === 0x04034b50) {
-    const size = bytes.readUInt32LE(at + 22), start = at + 30 + bytes.readUInt16LE(at + 26);
-    result.push({name: bytes.subarray(at + 30, start).toString(), bytes: bytes.subarray(start, start + size)});
-    at = start + size;
-  }
-  return result;
-}
 
 test('音声MP3を個別/混在保存し、MP3再生・WebM変換・無音拒否・再試行を実Chromeで確認する', {timeout: 90000}, async t => {
   const assets = new Map([['/red.png', [redPng, 'image/png']]]);
@@ -99,7 +90,7 @@ test('音声MP3を個別/混在保存し、MP3再生・WebM変換・無音拒否
   assert.equal(opus.video, false); assert.equal(opus.codec, 'mp3'); assert.ok(opus.rms > .05);
   assert.ok(opus.duration > .35 && opus.duration < .5);
   await scan(['/red.png', '/movie.mp4'], 'mixed-audio');
-  const zip = entries((await saved('png')).bytes);
+  const zip = readStoredZipBytes((await saved('png')).bytes);
   assert.ok(zip.some(item => item.name.endsWith('.png') && item.bytes.equals(redPng)));
   assert.equal((await inspect(zip.find(item => item.name.endsWith('.mp3')).bytes)).video, false);
   await scan(['/movie.mp4', '/silent.mp4'], 'retry-audio');

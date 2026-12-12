@@ -1,3 +1,4 @@
+import {readStoredZipBytes} from './support/stored-zip-reader.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {animationPanel} from './support/animation-panel.mjs';
@@ -54,13 +55,7 @@ test('JSONと通常scriptの画像順をカード・ビュアー・PDF・ZIPま�
       const object = pdf.match(new RegExp(`(?:^|\n)${id} 0 obj\\n([\\s\\S]*?)endobj`))[1];
       return object.match(/\/MediaBox \[0 0 (\d+) (\d+)\]/).slice(1).map(Number);
     }), [[120, 60], [160, 60], [200, 60]], value);
-    const zip = (await saved('original')).bytes, entries = [];
-    for (let at = 0; zip.readUInt32LE(at) === 0x04034b50;) {
-      const size = zip.readUInt32LE(at + 18), nameSize = zip.readUInt16LE(at + 26), extra = zip.readUInt16LE(at + 28);
-      const start = at + 30 + nameSize + extra;
-      entries.push({name: zip.toString('utf8', at + 30, at + 30 + nameSize), bytes: zip.subarray(start, start + size)});
-      at = start + size;
-    }
+    const entries = readStoredZipBytes((await saved('original')).bytes);
     assert.deepEqual(entries.map(entry => entry.name), ['001.png', '002.png', '003.png'], value);
     assert.deepEqual(entries.map(entry => entry.bytes), names.map(name => assets.get(`/${name}`)), value);
   }

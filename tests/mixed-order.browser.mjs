@@ -1,3 +1,4 @@
+import {readStoredZipBytes} from './support/stored-zip-reader.mjs';
 import {launchBrowser} from './support/browser.mjs';
 import {animationPanel} from './support/animation-panel.mjs';
 import {readFile} from 'node:fs/promises';
@@ -39,12 +40,7 @@ test('実パネルの全選択と原本ZIPの連番は動画・画像・GIFの�
   await scan(['/first.mp4', '/second.png', '/third.gif']);
   await page.locator('#video-export-format-original').check();
   const {bytes} = await saved('original');
-  const entries = [];
-  for (let at = 0; bytes.readUInt32LE(at) === 0x04034b50;) {
-    const size = bytes.readUInt32LE(at + 18), nameSize = bytes.readUInt16LE(at + 26), extra = bytes.readUInt16LE(at + 28);
-    const name = bytes.toString('utf8', at + 30, at + 30 + nameSize), start = at + 30 + nameSize + extra;
-    entries.push({name, bytes: bytes.subarray(start, start + size)}); at = start + size;
-  }
+  const entries = readStoredZipBytes(bytes);
   assert.deepEqual(entries.map(entry => entry.name), ['001.mp4', '002.png', '003.gif']);
   assert.deepEqual(entries.map(entry => [...entry.bytes]), [mp4Bytes, pngBytes, gifBytes].map(bytes => [...bytes]));
 });

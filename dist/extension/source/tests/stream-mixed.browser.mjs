@@ -1,3 +1,4 @@
+import {readStoredZipBytes} from './support/stored-zip-reader.mjs';
 import assert from 'node:assert/strict';
 import {basename} from 'node:path';
 import test from 'node:test';
@@ -34,8 +35,7 @@ for(const type of ['video/mp4','application/octet-stream'])test(`録画の実通
  const anticipated=await panel.locator('#source-drop').textContent();assert.match(anticipated,/\.zip$/);await panel.locator('#export').click();
  await panel.waitForFunction(()=>document.querySelector('#status').dataset.state==='success');
  const zip=await read();assert.match(zip.item.filename,/\.zip$/);assert.equal(basename(zip.item.filename),anticipated);
- const entries=[];let at=0;
- while(zip.bytes.readUInt32LE(at)===0x04034b50){const size=zip.bytes.readUInt32LE(at+22),start=at+30+zip.bytes.readUInt16LE(at+26);entries.push(zip.bytes.subarray(start,start+size));at=start+size;}
- assert.equal(entries.length,2);assert.ok(entries.some(entry=>entry.equals(Buffer.from(bytes))));
+ const entries=readStoredZipBytes(zip.bytes);
+ assert.equal(entries.length,2);assert.ok(entries.some(entry=>entry.bytes.equals(Buffer.from(bytes))));
  assert.ok(fixture.requests.filter(r=>r.path.endsWith('/download.aspx')).every(r=>r.authenticated));
 });

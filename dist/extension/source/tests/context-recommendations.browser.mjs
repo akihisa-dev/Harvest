@@ -1,20 +1,10 @@
+import {readStoredZipBytes} from './support/stored-zip-reader.mjs';
 import {tmpdir} from "node:os";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {basename, join} from 'node:path';
 import {animationPanel} from './support/animation-panel.mjs';
 import {baselineJpeg, progressiveJpeg} from './jpeg-fixtures.mjs';
-
-function zipEntries(bytes) {
-  const entries = [];
-  for (let offset = 0; bytes.readUInt32LE(offset) === 0x04034b50;) {
-    const size = bytes.readUInt32LE(offset + 22);
-    const start = offset + 30 + bytes.readUInt16LE(offset + 26);
-    entries.push({name: bytes.subarray(offset + 30, start).toString(), bytes: bytes.subarray(start, start + size)});
-    offset = start + size;
-  }
-  return entries;
-}
 
 async function recommendationState(page) {
   return page.locator('#image-export-formats label').evaluateAll(labels => labels.map(label => ({
@@ -181,7 +171,7 @@ test('日英で選択したシリーズにPDFと原本の理由を示し、表�
     const archive = await saved('original');
     await expectSavedItems(2);
     assert.equal(basename(archive.filename), 'series.zip');
-    const entries = zipEntries(archive.bytes);
+    const entries = readStoredZipBytes(archive.bytes);
     assert.deepEqual(entries.map(entry => entry.name), ['001.jpg', '002.jpg']);
     assert.deepEqual(entries.map(entry => entry.bytes), jpeg, '推奨された原本保存はシリーズ順のJPEGをそのまま格納する');
     await restoreSeries();

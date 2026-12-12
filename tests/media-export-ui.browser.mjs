@@ -1,3 +1,4 @@
+import {readStoredZipBytes} from './support/stored-zip-reader.mjs';
 import {tmpdir} from "node:os";
 import {mediaFixturePage} from "./support/media-fixture-page.mjs";
 import {serveExtension, extensionRoot} from "./support/extension-files.mjs";
@@ -196,14 +197,7 @@ test('動画と単体画像を直接保存し、複数画像はZIPへ保存す�
     const download = completed[0];
     assert.equal(download.suggestedFilename(), 'media.zip');
     const bytes = await readFile(await download.path());
-    const entries = [];
-    let offset = 0;
-    while (bytes.readUInt32LE(offset) === 0x04034b50) {
-      const size = bytes.readUInt32LE(offset + 22), nameLength = bytes.readUInt16LE(offset + 26);
-      const start = offset + 30 + nameLength;
-      entries.push({name: bytes.subarray(offset + 30, start).toString(), data: bytes.subarray(start, start + size)});
-      offset = start + size;
-    }
+    const entries = readStoredZipBytes(bytes).map(({name, bytes}) => ({name, data: bytes}));
     await page.waitForFunction(() => document.querySelector('#export').dataset.saving === 'false');
     return entries;
   };
