@@ -76,23 +76,26 @@ for(const count of [200,1000]) test(`ordered list motion measures visible rows a
   assert.ok(drop.removed<=2,"near reorder retains unaffected DOM rows");
 
   // Continue from the drag with keyboard moves crossing both viewport edges.
-  await page.setViewportSize({width: 360, height: 480});
-  for (const reducedMotion of ["no-preference", "reduce"]) {
-    await page.emulateMedia({reducedMotion});
-    for (const [key, index] of [["Alt+ArrowDown", 9], ["Alt+ArrowUp", 1]]) {
-      for (let step = 0; step < 8; step++) await page.keyboard.press(key);
-      await page.waitForFunction(() => document.activeElement.getAnimations().length === 0);
-      const moved = await page.evaluate(() => {
-        const row = document.activeElement, bounds = document.querySelector("main").getBoundingClientRect();
-        const rect = row.getBoundingClientRect();
-        return {
-          url: row.dataset.focusUrl,
-          index: [...document.querySelector("#images").children].indexOf(row),
-          visible: rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1,
-          selected: fixture.collection.items.every(item => item.selected),
-        };
-      });
-      assert.deepEqual(moved, {url: firstUrl, index, visible: true, selected: true}, `${reducedMotion} ${key}`);
+  for (const [width, height, steps] of [[360, 480, 8], [196, 340, 4]]) {
+    // The smaller case fits one card, so anchoring can hide a row on reversal.
+    await page.setViewportSize({width, height});
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+      await page.emulateMedia({reducedMotion});
+      for (const [key, index] of [["Alt+ArrowDown", steps + 1], ["Alt+ArrowUp", 1]]) {
+        for (let step = 0; step < steps; step++) await page.keyboard.press(key);
+        await page.waitForFunction(() => document.activeElement.getAnimations().length === 0);
+        const moved = await page.evaluate(() => {
+          const row = document.activeElement, bounds = document.querySelector("main").getBoundingClientRect();
+          const rect = row.getBoundingClientRect();
+          return {
+            url: row.dataset.focusUrl,
+            index: [...document.querySelector("#images").children].indexOf(row),
+            visible: rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1,
+            selected: fixture.collection.items.every(item => item.selected),
+          };
+        });
+        assert.deepEqual(moved, {url: firstUrl, index, visible: true, selected: true}, `${width} ${reducedMotion} ${key}`);
+      }
     }
   }
   await page.emulateMedia({reducedMotion: "no-preference"});

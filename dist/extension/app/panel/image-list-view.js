@@ -1,6 +1,6 @@
 import { createVideoSizeLoader } from "../media/video-size.js";
 import { itemFilename, sourcePreviewDescription } from "./export-presentation.js";
-import { reconcileKeyedChildren } from "./motion.js";
+import { motionOffsetY, reconcileKeyedChildren } from "./motion.js";
 import { formatFailedAria, formatGroupLabel, t } from "./localization.js";
 import { createImageDragController } from "./image-drag-controller.js";
 import { setText, setAttribute, setHidden, setClass } from "./dom-updates.js";
@@ -169,10 +169,20 @@ export function createImageListView(options) {
     function moveImage(source, target) {
         if (options.isBusy() || !collection.moveVisible(visibleImages, source, target))
             return;
-        // Reveal the destination before the moved row animates from its old position.
-        rows.get(target.url)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         requestFocus({ kind: "image", url: source.url, action: "drag" });
         options.onChange();
+        // Scroll anchoring and focus can shift the viewport during the reorder.
+        // Use the final layout slot even when a previous move is still animating.
+        const row = rows.get(source.url), viewport = imagesElement.closest?.("main");
+        if (!row || row !== document.activeElement || !viewport)
+            return;
+        const rect = row.getBoundingClientRect(), bounds = viewport.getBoundingClientRect();
+        const offset = motionOffsetY(row);
+        const top = rect.top - offset - bounds.top, bottom = rect.bottom - offset - bounds.bottom;
+        if (top < 0 && bottom < 0)
+            viewport.scrollBy({ top: Math.max(top, bottom), behavior: "instant" });
+        if (top > 0 && bottom > 0)
+            viewport.scrollBy({ top: Math.min(top, bottom), behavior: "instant" });
     }
     function createImageRow(initialItem) {
         const currentItem = () => collection.itemForUrl(initialItem.url);

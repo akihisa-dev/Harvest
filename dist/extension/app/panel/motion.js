@@ -6,6 +6,11 @@ export function prefersReducedMotion() {
     return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 const runningMotion = new WeakMap();
+/** Vertical shift from the final layout position during a list animation. */
+export function motionOffsetY(element) {
+    const transform = runningMotion.has(element) ? getComputedStyle(element).transform : "none";
+    return transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+}
 function cancelMotion(element) {
     runningMotion.get(element)?.cancel();
     runningMotion.delete(element);
@@ -85,9 +90,7 @@ function visibleLayoutRects(elements) {
         return new Map(elements.map(element => [element, element.getBoundingClientRect()]));
     }
     const anchorRect = anchor.getBoundingClientRect();
-    const transform = runningMotion.has(anchor) ? getComputedStyle(anchor).transform : "none";
-    const translation = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
-    const base = anchorRect.top - anchor.offsetTop - translation;
+    const base = anchorRect.top - anchor.offsetTop - motionOffsetY(anchor);
     const lowerBound = (above) => {
         let low = 0, high = ordered.length;
         while (low < high) {

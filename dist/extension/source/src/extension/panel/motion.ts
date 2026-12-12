@@ -20,6 +20,12 @@ export function prefersReducedMotion(): boolean {
 
 const runningMotion = new WeakMap<HTMLElement, Animation>();
 
+/** Vertical shift from the final layout position during a list animation. */
+export function motionOffsetY(element: HTMLElement): number {
+  const transform = runningMotion.has(element) ? getComputedStyle(element).transform : "none";
+  return transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+}
+
 function cancelMotion(element: HTMLElement): void {
   runningMotion.get(element)?.cancel();
   runningMotion.delete(element);
@@ -91,9 +97,7 @@ function visibleLayoutRects(elements: readonly HTMLElement[]): Map<HTMLElement, 
     return new Map(elements.map(element => [element, element.getBoundingClientRect()]));
   }
   const anchorRect = anchor.getBoundingClientRect();
-  const transform = runningMotion.has(anchor) ? getComputedStyle(anchor).transform : "none";
-  const translation = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
-  const base = anchorRect.top - anchor.offsetTop - translation;
+  const base = anchorRect.top - anchor.offsetTop - motionOffsetY(anchor);
   const lowerBound = (above: (element: HTMLElement) => boolean): number => {
     let low = 0, high = ordered.length;
     while (low < high) {
