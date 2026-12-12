@@ -169,7 +169,7 @@ test("解析開始前に完了したリダイレクトは移動先を出典に�
 function fixture(t, overrides = {}) {
   const updated = new Set();
   const removed = new Set();
-  const closedWindowIds = [];
+  const closedWindowIds = [], closedTabIds = [];
   const createdWindows = [];
   const previous = globalThis.chrome;
   const {windows: windowOverrides = {}, ...tabOverrides} = overrides;
@@ -177,7 +177,7 @@ function fixture(t, overrides = {}) {
     tabs: {
       create: async () => { throw new Error("tabs.create should not be called"); },
       get: async () => ({status: "complete", url: "https://example.com/page"}),
-      remove: async () => {},
+      remove: async id => { closedTabIds.push(id); },
       onUpdated: {addListener: fn => updated.add(fn), removeListener: fn => updated.delete(fn)},
       onRemoved: {addListener: fn => removed.add(fn), removeListener: fn => removed.delete(fn)},
       ...tabOverrides,
@@ -193,14 +193,15 @@ function fixture(t, overrides = {}) {
     scripting: {executeScript: async () => [{result: {url: "https://example.com/page", title: "page", images: []}}]},
   };
   t.after(() => { globalThis.chrome = previous; });
-  return {updated, removed, closedWindowIds, createdWindows};
+  return {updated, removed, closedWindowIds, closedTabIds, createdWindows};
 }
 
 test("一時タブの読み込み完了後に解析し、タブと待機リスナーを解放する", async t => {
   const state = fixture(t);
   assert.equal((await scanUrl("https://example.com/page")).title, "page");
   assert.deepEqual(state.createdWindows, [{url: "https://example.com/page", focused: false, state: "minimized", type: "normal"}]);
-  assert.deepEqual(state.closedWindowIds, [17]);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, [8]);
   assert.equal(state.updated.size + state.removed.size, 0);
 });
 
@@ -211,14 +212,16 @@ test("タブが途中で閉じられた場合は時間切れを待たずに失�
   await Promise.resolve();
   for (const listener of state.removed) listener(8);
   await rejected;
-  assert.deepEqual(state.closedWindowIds, [17]);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, [8]);
   assert.equal(state.updated.size + state.removed.size, 0);
 });
 
 test("一時タブの取得失敗でもリスナーとタブを解放する", async t => {
   const state = fixture(t, {get: async () => { throw new Error("missing tab"); }});
   await assert.rejects(scanUrl("https://example.com/page"), /開けません/);
-  assert.deepEqual(state.closedWindowIds, [17]);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, [8]);
   assert.equal(state.updated.size + state.removed.size, 0);
 });
 
@@ -229,7 +232,8 @@ test("読み込みが完了しないタブは時間切れになり解放され�
   await Promise.resolve();
   t.mock.timers.tick(20000);
   await rejected;
-  assert.deepEqual(state.closedWindowIds, [17]);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, [8]);
   assert.equal(state.updated.size + state.removed.size, 0);
 });
 
@@ -244,21 +248,56 @@ test("パネル終了による中断は待機を解放し、遅い解析結果�
   controller.abort();
   await rejected;
   finish([{result: {url: "https://example.com/page", title: "late", images: []}}]);
-  assert.deepEqual(state.closedWindowIds, [17]);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, [8]);
   assert.equal(state.updated.size + state.removed.size, 0);
 });
 
-test("作成されたウィンドウのタブIDがない場合もウィンドウ全体を閉じる", async t => {
+test("作成されたウィンドウのタブIDがない場合は他のタブを閉じない", async t => {
   const state = fixture(t, {windows: {create: async () => ({id: 17, tabs: [{}]})}});
   await assert.rejects(scanUrl("https://example.com/page"), /開けません/);
-  assert.deepEqual(state.closedWindowIds, [17]);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, []);
 });
 
 test("作成されたウィンドウのIDがない場合は他のウィンドウを閉じずに失敗する", async t => {
   const state = fixture(t, {windows: {create: async () => ({tabs: [{id: 8}]})}});
   await assert.rejects(scanUrl("https://example.com/page"), /開けません/);
   assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, [8]);
 });
+
+test("作成時のタブが特定できなければ推測して閉じない", async t => {
+  const state = fixture(t, {windows: {create: async () => ({id: 17, tabs: [{id: 8}, {id: 9}]})}});
+  await assert.rejects(scanUrl("https://example.com/page"), /開けません/);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, []);
+});
+
+for (const end of ["success", "error", "abort", "closed"]) {
+  test(`解析中に一時ウィンドウへ追加した別タブを残す: ${end}`, async t => {
+    const tabs = new Set([8]);
+    const state = fixture(t, {remove: async id => {
+      if (!tabs.delete(id)) throw new Error("already closed");
+    }});
+    const controller = new AbortController();
+    chrome.scripting.executeScript = async () => {
+      tabs.add(9);
+      if (end === "error") throw new Error("read failed");
+      if (end === "abort") controller.abort();
+      if (end === "closed") {
+        tabs.delete(8);
+        for (const listener of state.removed) listener(8);
+      }
+      return [{result: {url: "https://example.com/page", title: "page", images: []}}];
+    };
+    const scan = scanUrl("https://example.com/page", controller.signal);
+    if (end === "success") await scan;
+    else await assert.rejects(scan, /読み取れません|終了しました|閉じられました/);
+    assert.deepEqual([...tabs], [9]);
+    assert.deepEqual(state.closedWindowIds, []);
+  });
+}
 
 test("ウィンドウ作成中に中断しても遅れて作成されたウィンドウを閉じる", async t => {
   const state = fixture(t, {windows: {create: () => new Promise(resolve => { state.resolveCreate = resolve; })}});
@@ -269,7 +308,8 @@ test("ウィンドウ作成中に中断しても遅れて作成されたウィ�
   controller.abort();
   state.resolveCreate({id: 17, tabs: [{id: 8}]});
   await rejected;
-  assert.deepEqual(state.closedWindowIds, [17]);
+  assert.deepEqual(state.closedWindowIds, []);
+  assert.deepEqual(state.closedTabIds, [8]);
 });
 
 test("解析中に別ページへ移動したタブの古い結果を採用しない", async t => {

@@ -277,14 +277,15 @@ export async function withTemporaryPage<T>(url: string, signal: AbortSignal | un
   // Wait for create to settle so a window created after cancellation can still be closed.
   const window = await chrome.windows.create({url, focused: false, state: "minimized", type: "normal"});
   const windowId = window?.id;
-  const tabId = window?.tabs?.[0]?.id;
+  // A single URL creates one owned tab. Never guess when Chrome returns an ambiguous list.
+  const tabId = window?.tabs?.length === 1 ? window.tabs[0]?.id : undefined;
   try {
     if (signal?.aborted) throw new Error(abortedMessage);
     if (windowId === undefined || tabId === undefined) throw new Error("指定したページを開けませんでした。");
     await waitForTemporaryTab(tabId, signal, loadTimeoutMs);
     return await read(tabId);
   } finally {
-    if (windowId !== undefined) await chrome.windows.remove(windowId).catch(() => undefined);
+    if (tabId !== undefined) await chrome.tabs.remove(tabId).catch(() => undefined);
   }
 }
 
