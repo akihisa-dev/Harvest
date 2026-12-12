@@ -1,8 +1,8 @@
 import { captureCollectionLinks } from "../content/collection-mode.js";
 export function createCollectionController(options) {
-    // Keep stopped injections until their one permitted connection arrives, so
-    // a late page-side capture can be disconnected without touching a new one.
-    const pendingConnections = new Map();
+    // Only injected names carry this panel's random prefix. It identifies late
+    // ports without retaining a record for each failed or stopped injection.
+    const panelPrefix = `harvest-collection:${crypto.randomUUID()}:`;
     let activeSession = null;
     function publishState() {
         const session = activeSession;
@@ -20,8 +20,6 @@ export function createCollectionController(options) {
     }
     function stop() {
         const session = activeSession;
-        if (session?.phase === "preparing")
-            pendingConnections.delete(session.name);
         activeSession = null;
         if (session) {
             session.analyzedUrl = null;
@@ -40,10 +38,9 @@ export function createCollectionController(options) {
             return;
         }
         const session = {
-            name: `harvest-collection:${crypto.randomUUID()}`,
+            name: crypto.randomUUID(),
             phase: "preparing", tabId: null, sourceUrl: null, port: null, analyzedUrl: null,
         };
-        pendingConnections.set(session.name, session);
         activeSession = session;
         options.button.textContent = options.stopLabel;
         options.button.setAttribute("aria-pressed", "true");
@@ -55,6 +52,7 @@ export function createCollectionController(options) {
                 throw new Error(options.noPageError);
             session.tabId = tab.id;
             session.sourceUrl = tab.url;
+            session.name = panelPrefix + session.name;
             session.phase = "injecting";
             const [injection] = await chrome.scripting.executeScript({
                 target: { tabId: tab.id }, func: captureCollectionLinks, args: [session.name, tab.url],
@@ -68,18 +66,18 @@ export function createCollectionController(options) {
             stop();
             options.onError(error);
         }
-        finally {
-            if (session.phase !== "injecting")
-                pendingConnections.delete(session.name);
-        }
     }
     chrome.runtime.onConnect?.addListener(port => {
-        const session = pendingConnections.get(port.name);
-        if (!session)
+        if (!port.name.startsWith(panelPrefix))
             return;
-        pendingConnections.delete(port.name);
+        const session = activeSession;
+        if (!session || session.name !== port.name || session.phase !== "injecting") {
+            if (session?.port !== port)
+                port.disconnect();
+            return;
+        }
         session.phase = "connected";
-        if (options.isDisposed() || session !== activeSession || port.sender?.tab?.id !== session.tabId) {
+        if (options.isDisposed() || port.sender?.tab?.id !== session.tabId) {
             port.disconnect();
             return;
         }
@@ -90,7 +88,6 @@ export function createCollectionController(options) {
             options.onError(new Error("ページが移動しました。収集を開始し直してください。"));
             return;
         }
-        session.port?.disconnect();
         session.port = port;
         publishState();
         port.onMessage.addListener(message => {

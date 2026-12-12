@@ -430,3 +430,34 @@ for (const stage of ["injection", "connection"]) {
     } finally { fixture.restore(); }
   });
 }
+
+test("注入拒否が繰り返されても自分の古い接続だけを切断し、他のパネルは維持する", async () => {
+  const first = setup();
+  const failed = [];
+  first.executeScript = async ({args}) => {
+    failed.push(args[0]);
+    throw new Error("blocked");
+  };
+  try {
+    for (let n = 0; n < 100; n++) await first.controller.toggle();
+    assert.equal(first.errors.length, 100);
+    assert.equal(first.controller.session, null);
+    const second = setup();
+    try {
+      await second.controller.toggle();
+      const name = second.controller.session;
+      assert.equal(first.connect(name, 7).disconnectCount, 0);
+      for (const old of [failed[0], failed[99], failed[0]]) {
+        assert.equal(second.connect(old, 7).disconnectCount, 0);
+        assert.equal(first.connect(old, 7).disconnectCount, 1);
+      }
+      assert.equal(second.controller.session, name);
+      second.ports[0].send({url: "https://example.test/other"});
+      assert.deepEqual(second.scans, ["https://example.test/other"]);
+    } finally { second.restore(); }
+    first.executeScript = async ({args}) => { first.connect(args[0], 7); return [{result: true}]; };
+    await first.controller.toggle();
+    first.ports.at(-1).send({url: "https://example.test/new"});
+    assert.deepEqual(first.scans, ["https://example.test/new"]);
+  } finally { first.restore(); }
+});
