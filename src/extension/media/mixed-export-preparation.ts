@@ -37,8 +37,12 @@ function preparedSize(value: PreparedMixedItem): number {
 /** One bounded fetch window and one conversion, retaining successful source items for retry. */
 export async function prepareMixedExport(work: MixedExportWork, options: Options): Promise<void> {
   const imageFormat = work.resolvedImageFormat;
-  const remaining = work.selected.filter(item => !work.prepared.has(item));
   if (work.selected.length > storedZipEntryLimit) throw new ImageArchiveLimitError();
+  // Keep original positions even when a retry only prepares a few items.
+  const remaining: number[] = [];
+  for (const [index, item] of work.selected.entries()) {
+    if (!work.prepared.has(item)) remaining.push(index);
+  }
   const limit = storedZipDataLimit(work.selected.map((_,index) => indexedExportFilename(index,work.selected.length,"webm")));
   let size = [...work.prepared.values()].reduce((total,value) => total + preparedSize(value),0);
   if (size > limit) throw new ImageArchiveLimitError();
@@ -52,7 +56,10 @@ export async function prepareMixedExport(work: MixedExportWork, options: Options
   });
   // Original still images use the same bounded window as converted images.
   // Keep known video/animation work serial to bound its larger working sets.
-  const concurrency = remaining.some(item => item.kind === "video" || item.kind === "gif" || item.recommendedFormat === "gif") ? 1 : 3;
+  const concurrency = remaining.some(index => {
+    const item = work.selected[index]!;
+    return item.kind === "video" || item.kind === "gif" || item.recommendedFormat === "gif";
+  }) ? 1 : 3;
   const fractions = remaining.map(() => 0);
   let completedUnits = 0;
   const itemProgress = (index: number, fraction: number): void => {
@@ -63,7 +70,7 @@ export async function prepareMixedExport(work: MixedExportWork, options: Options
     options.onProgress(completedUnits, remaining.length);
   };
   const workers = createPreparationWorkers(remaining.length,concurrency,options.signal,async (index,signal,release) => {
-    const item = remaining[index]!;
+    const item = work.selected[remaining[index]!]!;
     try {
       const original = item.kind === "video" || imageFormat === "original";
       if (original) {
@@ -80,7 +87,8 @@ export async function prepareMixedExport(work: MixedExportWork, options: Options
   try {
     for (let index = 0; index < remaining.length; index++) {
       if (options.isStopped()) return;
-      const outcome = await waitForPreparation(results[index]!.promise,workers.signal), item = remaining[index]!;
+      const outcome = await waitForPreparation(results[index]!.promise,workers.signal);
+      const selectedIndex = remaining[index]!, item = work.selected[selectedIndex]!;
       try {
         if (options.isStopped()) return;
         if (outcome.kind === "error") throw outcome.error;
@@ -96,8 +104,13 @@ export async function prepareMixedExport(work: MixedExportWork, options: Options
           if (outcome.kind !== "media") throw new Error("選択項目と保存データの形式が一致しません。");
           const input = outcome.blob;
           const onProgress = (fraction: number): void => itemProgress(index, .7 + .29 * fraction);
-          const title = individualFilename(work.audioFilename ?? "Harvest.zip", indexedExportFilename(work.selected.indexOf(item), work.selected.length, "mp3"), work.selected.length).replace(/\.mp3$/i, "");
-          prepared = {blob:work.videoFormat === "original" ? input : work.videoFormat === "mp3" ? await prepareAudioWithCover(item,title,input,options.signal,limit-size,onProgress) : await prepareMp4(input,options.signal,limit-size,onProgress)};
+          if (work.videoFormat === "mp3") {
+            const filename = indexedExportFilename(selectedIndex, work.selected.length, "mp3");
+            const title = individualFilename(work.audioFilename ?? "Harvest.zip", filename, work.selected.length).replace(/\.mp3$/i, "");
+            prepared = {blob:await prepareAudioWithCover(item,title,input,options.signal,limit-size,onProgress)};
+          } else {
+            prepared = {blob:work.videoFormat === "original" ? input : await prepareMp4(input,options.signal,limit-size,onProgress)};
+          }
         } else if (imageFormat === "original") {
           if (outcome.kind !== "media") throw new Error("選択項目と保存データの形式が一致しません。");
           prepared = {blob:outcome.blob};

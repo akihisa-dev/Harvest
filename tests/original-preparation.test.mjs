@@ -72,3 +72,54 @@ test("原本画像の中止で3件の取得を止め、待機中の後続を開�
   assert.equal(work.prepared.size, 0);
   assert.equal(work.failed.size, 0);
 });
+
+for (const videoFormat of ["original", "mp4", "recommend", "mp3"]) {
+  test(`曲名のために選択一覧を再検索せず、混在再試行でも元の連番を保つ: ${videoFormat}`, async t => {
+    const {mp4Bytes} = await import("./media-fixtures.mjs");
+    const {baselineJpeg} = await import("./jpeg-fixtures.mjs");
+    const {readCover} = await import("./support/mp3-cover.mjs");
+    const work = createWork(), options = {signal:new AbortController().signal,isStopped:()=>false,onProgress() {}};
+    const previewUrl = "https://example.test/cover.jpg";
+    work.videoFormat = videoFormat;
+    work.selected = [work.selected[0], ...[1, 2].map(i => ({
+      url:`https://example.test/${i}.mp4`, kind:"video", selected:true, previewUrl,
+    }))];
+    const previous = {Worker:globalThis.Worker,createImageBitmap:globalThis.createImageBitmap};
+    t.after(() => {
+      for (const [key,value] of Object.entries(previous)) {
+        if (value === undefined) delete globalThis[key];
+        else globalThis[key] = value;
+      }
+    });
+    globalThis.Worker = class {
+      postMessage() { this.onmessage({data:{blob:new Blob(["audio"], {type:"audio/mpeg"})}}); }
+      terminate() {}
+    };
+    globalThis.createImageBitmap = async () => ({width:3, height:2, close() {}});
+    let failedOnce = false, titleReads = 0;
+    Object.defineProperty(work, "audioFilename", {get() {titleReads++; return "batch.zip";}});
+    const lookup = t.mock.fn(Array.prototype.indexOf);
+    work.selected.indexOf = lookup;
+    t.mock.method(globalThis, "fetch", async url => {
+      if (url === work.selected[0].url) return new Response(pngBytes,{headers:{"content-type":"image/png"}});
+      if (url === previewUrl) return new Response(baselineJpeg,{headers:{"content-type":"image/jpeg"}});
+      if (url === work.selected[1].url && !failedOnce) { failedOnce = true; return new Response(null,{status:503}); }
+      return new Response(mp4Bytes,{headers:{"content-type":"video/mp4"}});
+    });
+    await prepareMixedExport(work, options);
+    assert.deepEqual([...work.failed.keys()], [work.selected[1]]);
+    const retained = work.prepared.get(work.selected[2]);
+    await prepareMixedExport(work, options);
+    assert.equal(work.failed.size, 0);
+    assert.equal(work.prepared.size, 3);
+    assert.equal(work.prepared.get(work.selected[2]), retained);
+    assert.equal(lookup.mock.callCount(), 0);
+    assert.equal(titleReads, videoFormat === "mp3" ? 2 : 0);
+    if (videoFormat === "mp3") {
+      for (const index of [1, 2]) {
+        const bytes = await work.prepared.get(work.selected[index]).blob.arrayBuffer();
+        assert.equal(readCover(Buffer.from(bytes)).title, `batch_00${index + 1}`);
+      }
+    }
+  });
+}
