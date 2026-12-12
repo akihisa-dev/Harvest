@@ -142,8 +142,8 @@ export function captureCollectionLinks(session, expectedUrl) {
             }
         }
         redrawMarkedTargets();
-        syncScrollRoots();
         redrawHover();
+        syncScrollRoots();
     };
     const glow = document.createElement("div");
     overlayElements.add(glow);
@@ -354,7 +354,6 @@ export function captureCollectionLinks(session, expectedUrl) {
         }
         decorate(state.overlay, url);
         positionMarkedGlow(target, state);
-        syncScrollRoots();
     };
     const redrawMarkedTargets = () => {
         for (const [target, state] of markedTargets) {
@@ -402,30 +401,30 @@ export function captureCollectionLinks(session, expectedUrl) {
         if (!focusedLink)
             return;
         focusedLink = null;
+        if (scrollRoots.size)
+            scheduleRedraw();
         if (focusStatus)
             focusStatus.textContent = "";
         if (!lastHover)
             hideGlow();
     };
     const onHover = (event) => {
-        if (busy || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-            lastHover = null;
-            hideGlow();
-            return;
-        }
+        if (busy || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+            return onLeave();
         const link = findLink(event);
-        if (!link) {
-            lastHover = null;
-            hideGlow();
-            return;
-        }
+        if (!link)
+            return onLeave();
         const image = event.composedPath().find((node) => node instanceof Element && node.tagName.toLowerCase() === "img");
         const target = image ?? link.anchor;
         lastHover = { anchor: link.anchor, url: link.url, target, modifier: false };
         if (hovered === target)
             scheduleRedraw();
-        else
+        else {
             drawHover(lastHover);
+            const root = target.getRootNode?.();
+            if (root && "host" in root)
+                scheduleRedraw();
+        }
     };
     const drawHover = (state) => {
         if (busy || state.modifier) {
@@ -522,8 +521,8 @@ export function captureCollectionLinks(session, expectedUrl) {
             redrawFrame = null;
             pruneDetachedTargets();
             redrawMarkedTargets();
-            syncScrollRoots();
             redrawHover();
+            syncScrollRoots();
         });
     };
     const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(scheduleRedraw);
@@ -534,6 +533,8 @@ export function captureCollectionLinks(session, expectedUrl) {
     document.addEventListener("animationend", scheduleRedraw, true);
     document.fonts?.addEventListener("loadingdone", scheduleRedraw);
     const onLeave = () => {
+        if (lastHover && scrollRoots.size)
+            scheduleRedraw();
         lastHover = null;
         hideGlow();
     };
@@ -542,11 +543,11 @@ export function captureCollectionLinks(session, expectedUrl) {
         pruneDetachedTargets();
         scheduleRedraw();
     };
-    // Element scroll events stop at shadow boundaries. Subscribe only to the
-    // composed ancestors of marked targets, including slots and nested roots.
+    // Neither href mutations nor scroll events cross shadow boundaries. Track
+    // only ancestors of marked links and the current keyboard and pointer targets.
     const syncScrollRoots = () => {
         const next = new Set();
-        for (const target of markedTargets.keys()) {
+        const include = (target) => {
             for (let element = target; element;) {
                 const root = element.getRootNode?.();
                 const shadow = root && "host" in root ? root : null;
@@ -554,7 +555,13 @@ export function captureCollectionLinks(session, expectedUrl) {
                     next.add(shadow);
                 element = element.assignedSlot ?? element.parentElement ?? shadow?.host ?? null;
             }
-        }
+        };
+        for (const target of markedTargets.keys())
+            include(target);
+        if (focusedLink)
+            include(focusedLink);
+        if (lastHover)
+            include(lastHover.target);
         let changed = false;
         for (const root of scrollRoots) {
             if (next.has(root))

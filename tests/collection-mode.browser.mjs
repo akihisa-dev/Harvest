@@ -239,3 +239,58 @@ test("keyboard collection announces actions and uses distinct outlines in forced
     await page.close();
   }
 });
+
+test("未解析の Shadow DOM リンクでもフォーカス・ホバー中のリンク先変更に追従する", async t => {
+  const source = await readFile(new URL("../dist/extension/app/content/collection-mode.js", import.meta.url), "utf8");
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage({reducedMotion: "reduce"});
+  await page.setContent('<div id="host"></div><button>Outside</button>');
+  await page.evaluate(async source => {
+    const root = document.querySelector("#host").attachShadow({mode: "open"});
+    root.innerHTML = '<a href="https://example.test/b" aria-label="Article">B</a>';
+    window.subscriptions = 0;
+    const add = root.addEventListener.bind(root), remove = root.removeEventListener.bind(root);
+    root.addEventListener = (name, ...args) => { if (name === "scroll") window.subscriptions++; add(name, ...args); };
+    root.removeEventListener = (name, ...args) => { if (name === "scroll") window.subscriptions--; remove(name, ...args); };
+    window.clicks = [];
+    const port = {
+      onMessage: {addListener(fn) { window.reply = fn; }},
+      onDisconnect: {addListener(fn) { window.disconnect = fn; }},
+      postMessage(message) { window.clicks.push(message.url); },
+    };
+    Object.defineProperty(window, "chrome", {value: {
+      runtime: {connect: () => port}, i18n: {getMessage: key => key},
+    }});
+    const url = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
+    try { (await import(url)).captureCollectionLinks("changing"); }
+    finally { URL.revokeObjectURL(url); }
+    window.reply({busy: false, pdfUrl: "https://example.test/a", canExport: true});
+  }, source);
+  const link = page.getByRole("link", {name: "Article"});
+  const action = async (style, label) => page.waitForFunction(([style, label]) =>
+    window.subscriptions === 1 &&
+    document.querySelector("[data-harvest-collection-hover]").style.outlineStyle === style &&
+    document.querySelector("[role=status]").textContent === label, [style, label]);
+  const setPath = path => link.evaluate((a, path) => { a.href = "https://example.test/" + path; }, path);
+  await page.keyboard.press("Tab");
+  await action("dashed", "collectionAnalyze");
+  await setPath("a");
+  await action("double", "collectionSave");
+  await setPath("b");
+  await action("dashed", "collectionAnalyze");
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(() => window.subscriptions === 0);
+  await link.hover();
+  await action("dashed", "");
+  await setPath("a");
+  await action("double", "");
+  await page.mouse.move(500, 200);
+  await page.waitForFunction(() => window.subscriptions === 0);
+  await page.keyboard.press("Shift+Tab");
+  await action("double", "collectionSave");
+  await page.keyboard.press("Enter");
+  assert.deepEqual(await page.evaluate(() => window.clicks), ["https://example.test/a"]);
+  await page.evaluate(() => window.disconnect());
+  assert.equal(await page.evaluate(() => window.subscriptions), 0);
+  assert.equal(await link.getAttribute("href"), "https://example.test/a");
+});
