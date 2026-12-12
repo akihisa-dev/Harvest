@@ -440,9 +440,9 @@ test("real Chrome keeps the large viewer beside vertical controls across panel s
               overlayRingWidth: ring.width,
             };
           });
-          assert.equal(spinnerState.scanButtonText, locale === "ja-JP" ? "停止" : "Stop", `${caseName}: analyzing button should offer stop`);
+          assert.equal(spinnerState.scanButtonText, locale === "ja-JP" ? "解析停止" : "Stop scan", `${caseName}: analyzing button should offer stop`);
           assert.equal(spinnerState.scanLabelOpacity, "1", `${caseName}: stop label should stay visible`);
-          assert.equal(spinnerState.scanButtonLabel, locale === "ja-JP" ? "停止" : "Stop", `${caseName}: stop button should keep an accessible name`);
+          assert.equal(spinnerState.scanButtonLabel, locale === "ja-JP" ? "解析停止" : "Stop scan", `${caseName}: stop button should keep an accessible name`);
           assert.equal(spinnerState.scanButtonState, "true", `${caseName}: analyzing button should enter loading state`);
           assert.equal(spinnerState.scanButtonRingContent, "none", `${caseName}: ring should not cover the stop label`);
           assert.equal(spinnerState.scanButtonRingWidth, "16px", `${caseName}: analyzing ring should fit inside button`);

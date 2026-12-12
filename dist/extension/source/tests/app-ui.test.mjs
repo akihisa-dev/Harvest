@@ -469,9 +469,9 @@ test("画像操作と失敗画像の再試行で選択順序とPDFの完全性�
     const thumbnailsBeforeScan = document.querySelector("#images").children.map(row => previewUrl(row.children[0]));
     scanButton.dispatch("click");
     assert.equal(scanButton.dataset.scanning, "true", "解析中はボタンのロード表示を有効にする");
-    assert.equal(scanButton.textContent, "停止", "解析中に停止できる");
+    assert.equal(scanButton.textContent, "解析停止", "解析中に停止できる");
     assert.equal(scanButton.disabled, false);
-    assert.equal(scanButton.getAttribute("aria-label"), "停止", "解析中のボタンには読み上げ名を残す");
+    assert.equal(scanButton.getAttribute("aria-label"), "解析停止", "解析中のボタンには読み上げ名を残す");
     assert.equal(scanOverlay.hidden, false, "既存画像を表示中でも解析リングを重ねる");
     assert.deepEqual(document.querySelector("#images").children.map(row => previewUrl(row.children[0])), thumbnailsBeforeScan, "解析中も既存画像を保持する");
     assert.equal(document.querySelector("#status").dataset.state, "busy");

@@ -1293,6 +1293,17 @@ main:has(#viewer:not([hidden])) {
   .source-actions {
     gap: 1px;
   }
+  .source-actions:lang(en):has(#collection-toggle[aria-pressed="true"]) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.2fr);
+  }
+  .source-actions:lang(en):has(#collection-toggle[aria-pressed="true"]) button {
+    padding-inline: 0;
+  }
+  .source-actions #scan[data-scanning="true"], .source-actions #collection-toggle[aria-pressed="true"] {
+    white-space: normal;
+    padding-block: 2px;
+    line-height: 1.2;
+  }
   .source-actions button, .source-row #reset {
     font-size: 10px;
     padding-inline: 1px;
