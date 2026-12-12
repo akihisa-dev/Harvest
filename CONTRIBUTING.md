@@ -39,7 +39,7 @@ Windowsでは既存の配布ZIPを置き換える前に、一時ZIPを開き直�
 
 [scripts/build.mjs](scripts/build.mjs) はコマンドの入口です。[build/pipeline.mjs](scripts/build/pipeline.mjs) がコンパイルから配布までの順序を、[build/runtime.mjs](scripts/build/runtime.mjs) が実行コード・ページ注入用スクリプト・同梱ライブラリの配置を担当します。これらのモジュールを読み込むだけではビルドを開始しません。
 
-[build/artifact-plan.mjs](scripts/build/artifact-plan.mjs) は画面・画像と対応ソースの配置先を定義し、生成と `check:build` が同じ定義を参照します。`scripts/` と `tests/` の下に追加する補助モジュールも階層を保って収録し、検査では正本との内容一致を確認します。`SOURCE.md`は対応ソース側にも同名で収録し、配布ソースからの再ビルドでも入力が欠けないようにします。ソースと生成コードの依存検査は [lib/module-references.mjs](scripts/lib/module-references.mjs) の構文解析を共用し、WorkerへのURL参照と実行時importを区別します。
+[build/artifact-plan.mjs](scripts/build/artifact-plan.mjs) は画面・画像と対応ソースの配置先を定義し、生成と `check:build` が同じ定義を参照します。対応ソースには `src/` のTypeScriptと指定したREADME、`third_party/` の通知と来歴を収録します。文書や第三者資料の追加時はこの一覧も更新してください。ローカルのログや一時ファイルは元の場所に残し、配布物に含めません。`scripts/` と `tests/` の下に追加する補助モジュールも階層を保って収録し、検査では正本との内容一致を確認します。`SOURCE.md`は対応ソース側にも同名で収録し、配布ソースからの再ビルドでも入力が欠けないようにします。ソースと生成コードの依存検査は [lib/module-references.mjs](scripts/lib/module-references.mjs) の構文解析を共用し、WorkerへのURL参照と実行時importを区別します。
 
 アプリアイコンは`assets/brand/harvest-geometric-logo.svg`を正本とし、`pnpm icons:generate`で濃いグレーの角丸背景と白いロゴを組み合わせます。Chromeと既存の開発用Playwrightを使い、`assets/icons/`の16/32/48/128pxと`assets/brand/harvest-logo-master.png`の1024px画像を生成します。輪郭のギザつきを抑えるため、各出力寸法の4倍でベクターを描画し、縦横を半分にする縮小を2回行います。形・配置・色と出力寸法は維持します。更新後は通常のビルドで配布物へ反映します。紹介画像のアイコンも更新する場合は、macOSで`swift store/generate-screenshots.swift --promo-only`を実行します。
 

@@ -22,11 +22,13 @@ export async function correspondingSource(root) {
     ...["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "manifest.template.json",
       ...appFiles.map(file => `app/${file}`), ...locales,
       "assets/brand/harvest-logo-master.png", "assets/brand/harvest-geometric-logo.svg",
+      join("src", "core", "README.md"), join("src", "extension", "README.md"),
+      join("third_party", "jxl", "provenance.json"), join("third_party", "jxl", "THIRD-PARTY-NOTICES.txt"),
       ...icons.map(file => `assets/icons/${file}`)].map(file => [file, file]),
   ];
-  for (const directory of ["src", "scripts", "tests", "third_party"]) {
+  for (const directory of ["src", "scripts", "tests"]) {
     for (const file of await filesUnder(join(root, directory))) {
-      if (["src", "third_party"].includes(directory) ? file.endsWith(".DS_Store") : !/\.(?:mjs|ps1)$/.test(file)) continue;
+      if (directory === "src" ? !file.endsWith(".ts") : !/\.(?:mjs|ps1)$/.test(file)) continue;
       const path = relative(root, file);
       fixed.push([path, path]);
     }

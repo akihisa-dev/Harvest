@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {readFile, access, mkdtemp, cp, symlink, rm} from "node:fs/promises";
+import {readFile, writeFile, access, mkdtemp, cp, symlink, rm} from "node:fs/promises";
 import {join, resolve, relative} from "node:path";
 import {tmpdir} from "node:os";
 import {execFile} from "node:child_process";
@@ -59,6 +59,8 @@ test("Git管理外の同梱ソースと固定依存からZIPを再作成し、�
   t.after(() => rm(root, {recursive: true, force: true}));
   const expected = resolve("dist/extension");
   await cp(join(expected, "source"), root, {recursive: true});
+  const localFiles = ["src/local.tmp", "src/core/notes.log", "src/desktop.ini", "third_party/jxl/Thumbs.db", "third_party/draft.json"];
+  for (const file of localFiles) await writeFile(join(root, file), "local work");
   // Reuse the installed, lockfile-pinned dependencies; no network in this test.
   await symlink(resolve("node_modules"), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
   const run = promisify(execFile);
@@ -77,6 +79,12 @@ test("Git管理外の同梱ソースと固定依存からZIPを再作成し、�
   // Finder metadata is intentionally excluded by the distribution packager.
   const productFiles = async directory => (await filesUnder(directory))
     .map(path => relative(directory, path)).filter(path => !path.split(/[\\/]/).includes(".DS_Store"));
+  for (const file of localFiles) {
+    assert.equal(await readFile(join(root, file), "utf8"), "local work");
+    for (const directory of [actual, unpacked]) {
+      await assert.rejects(access(join(directory, "source", file)), {code: "ENOENT"});
+    }
+  }
   const files = await productFiles(expected);
   assert.deepEqual(await productFiles(actual), files);
   assert.deepEqual(await productFiles(unpacked), files);
