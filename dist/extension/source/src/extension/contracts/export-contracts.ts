@@ -6,4 +6,8 @@ export interface MutablePendingExport<TPrepared> {
   readonly prepared: Map<ImageItem, TPrepared>;
   readonly failed: Map<ImageItem, string>;
   assemblyFailed?: boolean;
+  unconfirmed?: {
+    readonly item: ImageItem | undefined;
+    readonly download: {check(signal: AbortSignal): Promise<void>};
+  };
 }

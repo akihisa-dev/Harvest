@@ -36,9 +36,9 @@ interface ExportOperation<TWork> extends ExportControllerState<TWork> {
 
 /** Coordinates one selected export, including retry selection and ordered completion effects. */
 export function createExportOperation<TPrepared, TWork extends MutablePendingExport<TPrepared>>(
-  options: ExportControllerOptions & Pick<ExportLifecycleOptions<TWork>, "retainAbortedWork">,
+  options: ExportControllerOptions & Pick<ExportLifecycleOptions<TWork>, "retainAbortedWork"> & Partial<Pick<ExportLifecycleOptions<TWork>, "cancelledMessage">>,
 ): ExportOperation<TWork> {
-  const lifecycle = createExportLifecycle<TPrepared, TWork>({...options, cancelledMessage: t("exportCancelled")});
+  const lifecycle = createExportLifecycle<TPrepared, TWork>({...options, cancelledMessage: options.cancelledMessage ?? t("exportCancelled")});
 
   return {
     get pending() { return lifecycle.pending; },

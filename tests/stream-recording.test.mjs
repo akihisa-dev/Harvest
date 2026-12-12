@@ -428,3 +428,47 @@ test('初回照会が遅れても録画は完了通知後にMIMEと容量を別�
   await tick();
   assert.equal(queries, 2);
 });
+
+for (const end of ['complete', 'interrupted']) {
+  test(`録画の取消拒否と一時的な照会失敗でも転送中は重複させない: ${end}`, async t => {
+    head(t);
+    const fake = chromeApi(t);
+    const selected = [{url, sourcePage: pageUrl, selected: true, kind: 'video', stream: {pageUrl, bytes}}];
+    const settings = {imageFormat: 'original', videoFormat: 'original', includeSourcePage: false};
+    const controller = createMixedExportController({
+      getSelectedItems: () => selected, getZipFilename: () => 'batch.zip', getPdfFilename: () => 'batch.pdf',
+      isBusy: () => false, isDisposed: () => false, onBusyChange() {}, onCloseViewer() {},
+      onClearSourceUrl() {}, onStatus() {}, onScrollToFailures() {},
+    });
+    t.mock.timers.enable({apis: ['setTimeout']});
+    const search = fake.api.downloads.search;
+    let attempts = 0;
+    t.mock.method(fake.api.downloads, 'search', async query => {
+      if (++attempts === 2) throw Error('temporary');
+      return search(query);
+    });
+    t.mock.method(fake.api.downloads, 'cancel', async () => { throw Error('refused'); });
+    const first = controller.export(settings);
+    await tick();
+    controller.abort();
+    await tick();
+    t.mock.timers.tick(250);
+    await tick();
+    assert.equal(attempts, 3);
+    assert.equal(controller.isRunning, true);
+    assert.equal(fake.listeners.size, 1);
+    await controller.export(settings);
+    assert.equal(fake.starts.length, 1);
+    fake.finish(1, end);
+    await first;
+    assert.equal(fake.listeners.size, 0);
+    assert.equal(controller.pending.saved.size, end === 'complete' ? 1 : 0);
+    const retry = controller.export(settings);
+    await tick();
+    if (end === 'interrupted') fake.finish(2, 'complete');
+    await retry;
+    assert.equal(controller.pending, null);
+    assert.equal(fake.listeners.size, 0);
+    assert.equal(fake.starts.length, end === 'complete' ? 1 : 2);
+  });
+}

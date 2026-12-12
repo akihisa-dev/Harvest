@@ -4,7 +4,7 @@ import type { MutablePendingExport } from "../contracts/export-contracts.js";
 export type ExportStatusState = "info" | "busy" | "success" | "error";
 
 export interface ExportLifecycleOptions<TWork = MutablePendingExport<unknown>> {
-  readonly cancelledMessage: string;
+  readonly cancelledMessage: string | ((work: TWork) => string);
   readonly isBusy: () => boolean;
   readonly isDisposed: () => boolean;
   readonly onBusyChange: (busy: boolean) => void;
@@ -44,7 +44,7 @@ export function selectionsMatch(first: readonly ImageItem[], second: readonly Im
 }
 
 export function retryRequired(work: MutablePendingExport<unknown>): boolean {
-  return work.failed.size > 0 || work.assemblyFailed === true;
+  return work.failed.size > 0 || work.assemblyFailed === true || work.unconfirmed !== undefined;
 }
 
 /** Owns the retry work, cancellation, progress, and cleanup shared by every export format. */
@@ -105,7 +105,10 @@ export function createExportLifecycle<TPrepared, TWork extends MutablePendingExp
             work.failed.clear();
             if (pending === work) pending = null;
           }
-          if (!options.isDisposed()) reportStatus(options.cancelledMessage, "info");
+          if (!options.isDisposed()) {
+            const message = options.cancelledMessage;
+            reportStatus(typeof message === "string" ? message : message(work), "info");
+          }
         }
         if (!options.isDisposed()) {
           options.onBusyChange(false);

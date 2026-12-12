@@ -10,7 +10,7 @@ import {ImageArchiveLimitError} from "../../core/image-archive.js";
 import {prepareMixedExport, type MixedExportWork, type PreparedMixedItem} from "../media/mixed-export-preparation.js";
 import {prepareSourcePageText} from "../media/pdf-source-glyphs.js";
 import {createStoredZipInWorker} from "../media/stored-zip-worker.js";
-import {downloadManagedBlob, downloadManagedRecording} from "../browser/managed-download.js";
+import {downloadManagedBlob, downloadManagedRecording, UnconfirmedDownload} from "../browser/managed-download.js";
 import {inspectStreamRecording} from "../browser/stream-recording.js";
 import {isStreamRecording} from "../../core/stream-recording.js";
 import {createExportOperation, type ExportControllerOptions} from "./export-operation.js";
@@ -29,9 +29,11 @@ export function createMixedExportController(options: MixedExportControllerOption
     for (const item of work.selected) if (!work.saved.has(item)) work.failed.set(item,t("errorFileSave"));
   };
   const operation = createExportOperation<PreparedMixedItem,MixedExportWork>({...options,
+    cancelledMessage: work => t(work.unconfirmed ? "checkDownload" : "exportCancelled"),
     retainAbortedWork(work) {
       if (options.isDisposed() || !work.savingStarted) return false;
-      markUnsaved(work);return true;
+      if (!work.unconfirmed) markUnsaved(work);
+      return true;
     },
   });
   return {
@@ -62,7 +64,19 @@ export function createMixedExportController(options: MixedExportControllerOption
             lastPercent = Math.max(lastPercent, Math.min(99, Math.floor(90 + 9 * fraction)));
             return `${lastPercent}%`;
           };
+          let currentItem: ImageItem | undefined;
           try {
+            if (work.unconfirmed) {
+              const {download, item} = work.unconfirmed;
+              currentItem = item;
+              run.reportStatus(t("checkDownload"), "info");
+              if (run.stopped) return;
+              delete work.unconfirmed;
+              await download.check(run.signal);
+              if (item) work.saved.add(item);
+              else for (const selected of work.selected) work.saved.add(selected);
+              currentItem = undefined;
+            }
             if (work.selected.every(item => work.saved.has(item))) { run.complete(); return; }
             if (usesDirectRecordingDownload(work.selected, work.videoFormat)) {
               let directPercent = Math.floor(100 * work.saved.size / work.selected.length);
@@ -93,6 +107,7 @@ export function createMixedExportController(options: MixedExportControllerOption
                 const filename = individualFilename(options.getZipFilename(), indexedExportFilename(index, work.selected.length, "mp4"), work.selected.length);
                 work.savingStarted = true;
                 reportDownload(0);
+                currentItem = item;
                 await downloadManagedRecording(item.stream!, filename, run.signal, reportDownload, available => {
                   if (available) reportDownload(0);
                   else run.reportStatus(t("checkDownload"), "info");
@@ -142,6 +157,7 @@ export function createMixedExportController(options: MixedExportControllerOption
                   : individualFilename(options.getZipFilename(),entry.filename,entries.length);
                 work.savingStarted=true;
                 run.reportStatus(t("saveFiles",{completed:work.saved.size,total:entries.length}),"busy",finalProgress(work.saved.size / entries.length));
+                currentItem = videosOnly ? item : undefined;
                 await downloadManagedBlob(entry.blob,filename,run.signal);
                 if (videosOnly) work.saved.add(item);
                 else for (const selected of work.selected) work.saved.add(selected);
@@ -156,6 +172,11 @@ export function createMixedExportController(options: MixedExportControllerOption
             }
             run.complete();
           } catch (error) {
+            if (error instanceof UnconfirmedDownload) {
+              work.unconfirmed = {download:error, item:currentItem};
+              run.reportStatus(t("checkDownload"), "info");
+              return;
+            }
             if (run.stopped) return;
             if (work.savingStarted) {
               markUnsaved(work);

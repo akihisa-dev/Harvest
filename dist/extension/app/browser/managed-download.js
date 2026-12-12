@@ -1,5 +1,24 @@
 import { streamDownloadUrl } from "../../core/stream-recording.js";
 import { inspectStreamRecording, streamAccessError } from "./stream-recording.js";
+/** Kept only by the matching export attempt. A retry checks this ID before saving anything. */
+export class UnconfirmedDownload extends Error {
+    id;
+    verify;
+    constructor(id, verify) {
+        super("保存の終了を確認できませんでした。");
+        this.id = id;
+        this.verify = verify;
+    }
+    check(signal) {
+        return downloadManagedUrl(this.id, "", signal, this.verify);
+    }
+}
+async function requestCancellation(id) {
+    try {
+        await chrome.downloads.cancel(id);
+    }
+    catch { /* Only the terminal state confirms the outcome, even when cancel fails. */ }
+}
 export async function downloadManagedBlob(blob, filename, signal) {
     signal.throwIfAborted();
     const url = URL.createObjectURL(blob);
@@ -28,6 +47,11 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
     signal.throwIfAborted();
     let id;
     let finished = false;
+    let confirmationTimer;
+    const limitCheck = (ownId) => {
+        // Bound only cancellation confirmation / an explicit recheck, never the transfer.
+        confirmationTimer ??= setTimeout(() => fail(new UnconfirmedDownload(ownId, verify)), 5_000);
+    };
     let progressTimer;
     const stopPolling = () => { clearTimeout(progressTimer); progressTimer = undefined; };
     let resolve;
@@ -56,14 +80,19 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
             update(delta.state?.current, delta.error?.current);
     };
     let unavailable = false;
-    const inspect = async () => {
-        if (id === undefined || finished || signal.aborted)
+    const inspect = async (cancelling) => {
+        if (id === undefined || finished || signal.aborted !== cancelling)
             return;
         const [item] = await chrome.downloads.search({ id }).catch(() => []);
         // A failed status read says nothing about the transfer. Keep ownership and
         // the event listener while retrying the same ID, never the download itself.
-        if (finished || signal.aborted)
+        if (finished || signal.aborted !== cancelling)
             return;
+        if (cancelling || typeof url === "number") {
+            if (item)
+                update(item.state, item.error);
+            return;
+        }
         if (unavailable !== !item) {
             unavailable = !item;
             onAvailability?.(!unavailable);
@@ -76,11 +105,14 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
             onProgress?.(Math.min(1, item.bytesReceived / total));
         }
     };
-    const poll = () => {
+    const poll = (cancelling = false) => {
         progressTimer = undefined;
-        void inspect().then(() => {
-            if ((onProgress || unavailable) && !finished && !signal.aborted)
-                progressTimer = setTimeout(poll, 250);
+        void inspect(cancelling).then(() => {
+            if (finished || signal.aborted !== cancelling)
+                return;
+            if (cancelling || typeof url === "number" || onProgress || unavailable) {
+                progressTimer = setTimeout(() => poll(cancelling), 250);
+            }
         }).catch(error => {
             if (!finished && !signal.aborted)
                 fail(error instanceof Error ? error : new Error("Download unavailable"));
@@ -88,37 +120,26 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
     };
     const abort = () => {
         stopPolling();
-        // If Chrome already reported completion, do not cancel a completed file.
-        if (finished)
+        if (finished || id === undefined)
             return;
-        if (id === undefined)
-            return;
-        const ownId = id;
-        void (async () => {
-            try {
-                await chrome.downloads.cancel(ownId);
-                const [item] = await chrome.downloads.search({ id: ownId });
-                if (item)
-                    update(item.state, item.error);
-                else
-                    fail(new Error("Download unavailable"));
-            }
-            catch (error) {
-                // Chrome may reject cancellation because the file completed before our ID arrived.
-                try {
-                    const [item] = await chrome.downloads.search({ id: ownId });
-                    if (item)
-                        update(item.state, item.error);
-                }
-                catch { /* Preserve the cancellation error if state cannot be observed. */ }
-                fail(error instanceof Error ? error : new Error("Download cancellation failed"));
-            }
-        })();
+        // A rejected or silent cancel is not an interruption. A notification may
+        // settle the transfer even before the cancellation promise resolves.
+        void requestCancellation(id);
+        if (!finished) {
+            limitCheck(id);
+            poll(true);
+        }
     };
     try {
         chrome.downloads.onChanged.addListener(listener);
         signal.addEventListener("abort", abort, { once: true });
-        id = await chrome.downloads.download({ url, filename, conflictAction: "uniquify" });
+        if (typeof url === "number") {
+            id = url;
+            limitCheck(id);
+        }
+        else {
+            id = await chrome.downloads.download({ url, filename, conflictAction: "uniquify" });
+        }
         // Cancellation can precede the download ID (e.g. while Chrome awaits a choice).
         if (signal.aborted) {
             abort();
@@ -133,6 +154,7 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
     }
     finally {
         stopPolling();
+        clearTimeout(confirmationTimer);
         signal.removeEventListener("abort", abort);
         chrome.downloads.onChanged.removeListener(listener);
     }

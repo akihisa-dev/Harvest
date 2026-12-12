@@ -2,7 +2,7 @@ export function selectionsMatch(first, second) {
     return first.length === second.length && first.every((item, index) => item === second[index]);
 }
 export function retryRequired(work) {
-    return work.failed.size > 0 || work.assemblyFailed === true;
+    return work.failed.size > 0 || work.assemblyFailed === true || work.unconfirmed !== undefined;
 }
 /** Owns the retry work, cancellation, progress, and cleanup shared by every export format. */
 export function createExportLifecycle(options) {
@@ -66,8 +66,10 @@ export function createExportLifecycle(options) {
                         if (pending === work)
                             pending = null;
                     }
-                    if (!options.isDisposed())
-                        reportStatus(options.cancelledMessage, "info");
+                    if (!options.isDisposed()) {
+                        const message = options.cancelledMessage;
+                        reportStatus(typeof message === "string" ? message : message(work), "info");
+                    }
                 }
                 if (!options.isDisposed()) {
                     options.onBusyChange(false);

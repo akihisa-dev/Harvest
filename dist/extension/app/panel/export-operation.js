@@ -2,7 +2,7 @@ import { createExportLifecycle, retryRequired, } from "./export-lifecycle.js";
 import { t } from "./localization.js";
 /** Coordinates one selected export, including retry selection and ordered completion effects. */
 export function createExportOperation(options) {
-    const lifecycle = createExportLifecycle({ ...options, cancelledMessage: t("exportCancelled") });
+    const lifecycle = createExportLifecycle({ ...options, cancelledMessage: options.cancelledMessage ?? t("exportCancelled") });
     return {
         get pending() { return lifecycle.pending; },
         get isRunning() { return lifecycle.isRunning; },

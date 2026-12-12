@@ -207,3 +207,68 @@ for (const outcome of ['complete', 'interrupted', 'abort']) {
     assert.equal(revoked.length, 1);
   });
 }
+
+for (const end of ['complete', 'interrupted']) {
+  test(`取消拒否後のBlobは元の保存だけを監視し、終了を確認する: ${end}`, {timeout: 2000}, async t => {
+    const fake = api(); install(t, fake);
+    const controller = new AbortController(), revoked = [];
+    t.mock.method(URL, 'revokeObjectURL', url => revoked.push(url));
+    t.mock.method(fake.downloads, 'cancel', async id => { fake.cancelled.push(id); throw Error('rejected'); });
+    const pending = downloadManagedBlob(new Blob(['data']), 'batch.zip', controller.signal);
+    const done = end === 'complete' ? pending : assert.rejects(pending, /USER_CANCELED/);
+    await tick();
+    controller.abort();
+    await tick();
+    assert.equal(fake.listeners.size, 1);
+    assert.deepEqual(fake.cancelled, [1]);
+    assert.deepEqual(revoked, []);
+    fake.finish(2, 'complete');
+    assert.equal(fake.listeners.size, 1);
+    fake.finish(1, end, 'USER_CANCELED');
+    await done;
+    assert.deepEqual(revoked, [fake.starts[0].url]);
+    assert.equal(fake.listeners.size, 0);
+    assert.ok(fake.queries.every(query => query.id === 1));
+  });
+}
+
+test('取消と状態照会が無応答でも操作に戻り、再試行は元の保存IDを先に確認する', async t => {
+  const {fake, controller, statuses} = await controllerFixture(t);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const gate = Promise.withResolvers(), search = fake.downloads.search;
+  let silent = false;
+  t.mock.method(fake.downloads, 'search', query => silent ? gate.promise : search(query));
+  t.mock.method(fake.downloads, 'cancel', () => new Promise(() => {}));
+  const settings = {imageFormat: 'original', videoFormat: 'mp4', includeSourcePage: false};
+  const first = controller.export(settings);
+  await fake.waitForStart(1);
+  await tick();
+  silent = true;
+  controller.abort();
+  t.mock.timers.tick(5000);
+  await first;
+  assert.match(statuses.at(-1)[0], /Chrome/);
+  assert.equal(controller.isRunning, false);
+  assert.equal(fake.listeners.size, 0);
+  assert.ok(controller.pending.unconfirmed);
+  assert.equal(controller.pending.failed.size, 0);
+  const again = controller.export(settings);
+  t.mock.timers.tick(5000);
+  await again;
+  assert.equal(fake.starts.length, 1);
+  assert.equal(fake.listeners.size, 0);
+  gate.resolve([{id: 1, state: 'interrupted'}]);
+  await tick();
+  silent = false;
+  fake.finish(1, 'complete');
+  const last = controller.export(settings);
+  await fake.waitForStart(2);
+  assert.equal(fake.starts[1].filename, 'batch_002.mp4');
+  fake.finish(2, 'complete');
+  await fake.waitForStart(3);
+  fake.finish(3, 'complete');
+  await last;
+  assert.equal(controller.pending, null);
+  assert.equal(fake.starts.length, 3);
+  assert.equal(fake.listeners.size, 0);
+});
