@@ -15,6 +15,12 @@ ZIPの再作成ではNode/pnpmの版を確認しますが、Gitリポジトリ�
 
 Repackaging checks Node/pnpm versions and does not require a Git repository or Git hooks. Development verification with `pnpm verify` still requires the configured Git hooks.
 
+## 配布ソースの検証 / Testing the extracted source
+
+ビルド後に `pnpm check:build` で同梱ファイルと参照先を検査できます。Gitコマンドがあれば `pnpm test` で同梱テストも実行できます。一部のテストは一時Gitリポジトリを作成します。実際のプッシュ前フックとストア掲載画像のテストは、該当する資材を含む開発リポジトリで実行します。
+
+After building, run `pnpm check:build` to check the packaged files and module references. With Git installed, run `pnpm test` for the included tests. Some create temporary repositories. The project's pre-push hook and store artwork are tested in the development repository where those assets are available.
+
 ## Mediabunny
 
 Mediabunny 1.61.0の対象ソースとその改変部分は **MPL-2.0** で提供します。Harvest全体のAGPL表記によって、この部分のMPLに基づく権利を制限しません。

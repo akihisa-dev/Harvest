@@ -30,6 +30,8 @@ export async function correspondingSource(root) {
     for (const file of await filesUnder(join(root, directory))) {
       if (directory === "src" ? !file.endsWith(".ts") : !/\.(?:mjs|ps1)$/.test(file)) continue;
       const path = relative(root, file);
+      // These checks need repository hooks or store artwork that are not distribution inputs.
+      if (path === join("tests", "pre-push.test.mjs") || path === join("tests", "store-assets.test.mjs")) continue;
       fixed.push([path, path]);
     }
   }
