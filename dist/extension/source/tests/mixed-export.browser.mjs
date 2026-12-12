@@ -58,6 +58,11 @@ test('ビュアーでのPDFとZIPの保存拒否後は失敗一覧へ戻り、�
   assert.match(await failed(), /保存できませんでした/);
   assert.equal(await page.locator('#failures').isVisible(), true);
   assert.equal(await page.locator('#failed-images li').count(), 2);
+  assert.equal(await page.locator('#images li.failed').count(), 2);
+  for (const row of await page.locator('#images li.failed').all()) {
+   assert.equal(await row.locator('.item-failed').textContent(), '未保存');
+   assert.match(await row.getAttribute('aria-label'), /未保存/);
+  }
   assert.equal(await page.locator('#viewer').isVisible(), false);
   assert.equal((await saved(format)).filename.endsWith(format === 'pdf' ? '.pdf' : '.zip'), true);
  }

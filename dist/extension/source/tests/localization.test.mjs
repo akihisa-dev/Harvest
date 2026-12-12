@@ -63,7 +63,7 @@ test("英語ではグループ名・既知エラーが英語になり、サイ�
     assert.equal(localization.formatGroupLabel("MP4 (2件)"), "MP4 (2 files)");
     assert.equal(localization.formatGroupLabel("GIF (1件)"), "GIF (1 file)");
     assert.equal(localization.formatFailedAria(false), " ");
-    assert.equal(localization.formatFailedAria(true), " Retrieval failed. ");
+    assert.equal(localization.formatFailedAria(true), " Not saved. ");
     assert.equal(localization.localizeErrorMessage("画像が見つかりませんでした。"), "The image was not found.");
     assert.equal(localization.localizeErrorMessage("ページを読み取れませんでした。"), "Could not read the page.");
     assert.equal(localization.localizeErrorMessage("The open page cannot be analyzed. Specify a URL.", "errorPageRead", true), "The open page cannot be analyzed. Specify a URL.");

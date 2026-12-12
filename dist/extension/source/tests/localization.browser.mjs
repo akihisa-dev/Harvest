@@ -71,6 +71,9 @@ test("日英の操作・動画保存失敗・ライセンス画面が同じ表�
       assert.equal(await page.locator("#failures-heading").textContent(), ja ? "保存できなかったファイル" : "Files that could not be saved");
       assert.match(await page.locator("#failed-images").textContent(), /動画\.mp4/);
       assert.match(await page.locator("#failed-images").textContent(), /応答|respond/);
+      const failedRow = page.locator("#images li.failed").first();
+      assert.equal(await failedRow.locator(".item-failed").textContent(), ja ? "未保存" : "Not saved");
+      assert.match(await failedRow.getAttribute("aria-label"), ja ? /未保存/ : /Not saved/);
       assert.equal(await page.locator("#export").textContent(), ja ? "失敗分を再試行" : "Retry failed files");
       assert.doesNotMatch(await page.locator("body").innerText(), /Unknown native|\{\w+\}/);
       await page.screenshot({path: join(tmpdir(), `harvest-localization-${locale}-failure.png`)});

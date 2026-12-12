@@ -98,7 +98,7 @@ test("row snapshots retain mutable metadata, busy, failed, order and preview cha
     return {before,unchanged,changed,sourceSets,final:{busy:row.getAttribute('aria-disabled'),failed:row.classList.contains('failed'),name:row.querySelector('.item-title').textContent,number:row.querySelector('.item-order').textContent},identity:[...document.querySelector('#images').children].includes(row)};
   });
   assert.equal(state.before, state.unchanged);
-  assert.deepEqual(state.changed, {busy: "true", draggable: false, failed: true, name: "GIF · changed", label: "changed、1番目。取得失敗。クリックで保存対象を選択、ドラッグまたはAltと上下矢印で並べ替え", sets: 3});
+  assert.deepEqual(state.changed, {busy: "true", draggable: false, failed: true, name: "GIF · changed", label: "changed、1番目。未保存。クリックで保存対象を選択、ドラッグまたはAltと上下矢印で並べ替え", sets: 3});
   assert.equal(state.sourceSets, 4);
   assert.deepEqual(state.final, {busy: "false", failed: false, name: "changed", number: "2"});
   assert.equal(state.identity, true);
