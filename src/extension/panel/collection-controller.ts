@@ -19,6 +19,7 @@ export interface CollectionControllerOptions {
   readonly canExport: () => boolean;
   readonly onScanUrl: (url: string) => void;
   readonly onExport: () => void;
+  readonly onSelectionRequired: () => void;
   readonly onError: (error: unknown) => void;
 }
 
@@ -129,7 +130,8 @@ export function createCollectionController(options: CollectionControllerOptions)
       if (activeSession !== session || session.port !== port || options.isBusy() || options.isDisposed() ||
           typeof message !== "object" || message === null || !("url" in message) || typeof message.url !== "string" || !isWebUrl(message.url)) return;
       if (session.analyzedUrl === message.url) {
-        options.onExport();
+        if (options.canExport()) options.onExport();
+        else options.onSelectionRequired();
         return;
       }
       options.onScanUrl(message.url);

@@ -95,7 +95,10 @@ export function createCollectionController(options) {
                 typeof message !== "object" || message === null || !("url" in message) || typeof message.url !== "string" || !isWebUrl(message.url))
                 return;
             if (session.analyzedUrl === message.url) {
-                options.onExport();
+                if (options.canExport())
+                    options.onExport();
+                else
+                    options.onSelectionRequired();
                 return;
             }
             options.onScanUrl(message.url);

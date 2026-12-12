@@ -1,6 +1,7 @@
 import {successfulDownloads} from "./support/downloads.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFile} from "node:fs/promises";
 import {ImageCollection} from "../dist/extension/core/image-collection.js";
 
 class StubElement {
@@ -295,6 +296,7 @@ test("画像操作と失敗画像の再試行で選択順序とPDFの完全性�
   document.rectFor = undefined;
 
   let connected;
+  const messages = JSON.parse(await readFile(new URL("../_locales/ja/messages.json", import.meta.url), "utf8"));
   let capturedMessage;
   let disconnected;
   const port = {
@@ -314,7 +316,7 @@ test("画像操作と失敗画像の再試行で選択順序とPDFの完全性�
       },
       remove: async () => {},
     },
-    i18n: {getUILanguage: () => "ja"},
+    i18n: {getUILanguage: () => "ja", getMessage: key => messages[key].message},
     runtime: {onConnect: {addListener(listener) { connected = listener; } }},
     tabs: {
       query: async () => [{id: 7, url: "https://example.com/view"}],
@@ -409,9 +411,17 @@ test("画像操作と失敗画像の再試行で選択順序とPDFの完全性�
     document.dispatch("dragleave", {dataTransfer: pageUrlDrag});
     assert.equal(collection.getAttribute("aria-pressed"), "true");
     assert.equal(createdUrls.length, 0, "開始時には解析しない");
+    const initialImages = resultImages;
+    resultImages = [];
+    capturedMessage({url: "https://example.com/linked"});
+    await waitUntil(() => document.querySelector("#scan").dataset.scanning === "false");
+    assert.equal(document.querySelector("#images").children.length, 0);
+    const emptyScanCount = createdUrls.length;
+    resultImages = initialImages;
     capturedMessage({url: "https://example.com/linked"});
     await waitUntil(() => (document.querySelector("#scan").dataset.scanning === "false" && !document.querySelector("#scan").disabled));
     assert.equal(createdUrls.at(-1), "https://example.com/linked");
+    assert.equal(createdUrls.length, emptyScanCount + 1, "結果なしのリンクを再解析できる");
     assert.equal(document.dispatch("dragover", {target: document.body, dataTransfer: pageUrlDrag}).prevented, true, "解析後も画面下部で受け付ける");
     assert.equal(document.dispatch("dragover", {target: document.querySelector("#viewer"), dataTransfer: pageUrlDrag}).prevented, true, "解析後も中央の表示領域で受け付ける");
     assert.equal(document.dispatch("dragover", {target: header, dataTransfer: pageUrlDrag}).prevented, true, "解析後は上部全体で受け付ける");
@@ -420,6 +430,19 @@ test("画像操作と失敗画像の再試行で選択順序とPDFの完全性�
     document.dispatch("dragleave", {dataTransfer: pageUrlDrag});
     globalThis.fetch = async () => new Response(new Uint8Array([1]), {headers: {"Content-Type": "image/png"}});
     const scansBeforePdf = executionCount;
+    const selection = document.querySelector("#all-selection");
+    selection.checked = false;
+    selection.dispatch("change");
+    const order = () => visualRows(document.querySelector("#images")).map(row => previewUrl(row.children[0]));
+    const beforeNotice = order();
+    capturedMessage({url: "https://example.com/linked"});
+    assert.equal(document.querySelector("#status").textContent, messages.collectionSelect.message);
+    assert.equal(document.querySelector("#export").disabled, true);
+    assert.equal(document.downloads.length, 0);
+    assert.deepEqual(order(), beforeNotice);
+    selection.checked = true;
+    selection.dispatch("change");
+    assert.equal(document.querySelector("#status").textContent, "");
     capturedMessage({url: "https://example.com/linked"});
     capturedMessage({url: "https://example.com/linked"});
     await waitUntil(() => (document.querySelector("#scan").dataset.scanning === "false" && !document.querySelector("#scan").disabled));

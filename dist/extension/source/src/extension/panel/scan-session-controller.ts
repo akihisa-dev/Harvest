@@ -96,7 +96,7 @@ export function createScanSessionController(options: ScanSessionControllerOption
       diagnostics = {...(result.xDiagnostics ? {scan: result.xDiagnostics} : {}), normalized: urls.length, rejected};
       if (result.xDiagnostics && rejected && !urls.length) throw new Error(t("errorXIncomplete"));
       options.collection.replace(urls, result.url, media, result.frames?.length ? initial : undefined);
-      if (collectionLink) options.markAnalyzedUrl(collectionLink, session);
+      if (collectionLink && options.collection.items.length) options.markAnalyzedUrl(collectionLink, session);
       state = options.collection.items.length ? "results" : "empty";
       const initialGroup = result.frames?.length
         ? Object.entries(options.collection.groups).find(([, group]) => group.items.includes(initial.selectedUrls[0] ?? ""))?.[0] ?? null

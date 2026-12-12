@@ -22,7 +22,7 @@ While analyzing an ordinary page or an individual X post, **Stop scan** cancels 
 
 Click **Collect** at the top to analyze links on the current page by clicking them. Links to analyze glow light blue; links you can click again to save the current selection glow a stronger gold. The color changes after analysis even if the pointer stays still. Successfully analyzed links keep glowing after the pointer leaves, and the glow disappears when the link is removed from the page. Keyboard focus announces the next action. A dashed outline indicates analysis, a double outline indicates saving, and a solid outline requests a selection. Stopping collection removes the markers and announcements. A normal left click prevents navigation and analyzes the linked page in a minimized analysis window, replacing the results.
 
-Click a successfully analyzed link again to save the current selection and order in the chosen format. Other links start a new analysis; clicking a failed link retries it. **Stop collection** restores normal link behavior. Link clicks during analysis or saving neither navigate nor start another analysis. Modified clicks and non-HTTP/HTTPS links behave normally. Any URL change, including same-document history or hash changes, ends collection mode; click **Collect** again on the new page.
+Click a successfully analyzed link again to save the current selection and order in the chosen format. If you deselected everything, the panel asks you to select items without changing their order. If no items were found, click the link again to retry the analysis. Other links start a new analysis; clicking a failed link retries it. **Stop collection** restores normal link behavior. Link clicks during analysis or saving neither navigate nor start another analysis. Modified clicks and non-HTTP/HTTPS links behave normally. Any URL change, including same-document history or hash changes, ends collection mode; click **Collect** again on the new page.
 
 #### Selection, visibility, and order
 
@@ -212,7 +212,7 @@ Harvestは、Chromeで開いているページの画像・GIF・動画を集め�
 
 上部の「収集」を押すと、現在開いているページのリンクをクリックして解析できます。解析するリンクは水色に発光し、再クリックで選択中の画像を保存するリンクはより強い金色に発光します。解析後はカーソルを動かさなくても色が切り替わります。解析に成功したリンクはカーソルを外しても発光を保ち、対象リンクがページから削除されると発光も消えます。キーボードでリンクに移ると次の操作を読み上げ用に通知します。破線は解析、二重線は保存、実線は項目の選択が必要な状態です。収集を停止すると表示と通知を解除します。通常の左クリックはページ移動を止め、リンク先を最小化した解析用ウィンドウで解析して結果を置き換えます。
 
-解析に成功したリンクをもう一度クリックすると、現在選択している画像と並び順を選択中の形式で保存します。別のリンクは新しく解析し、解析に失敗したリンクの再クリックは解析を再試行します。「収集停止」を押すと通常のリンク操作に戻ります。解析・保存中のリンククリックは移動せず、追加の解析も行いません。修飾キー付きクリックとHTTP/HTTPS以外のリンクは通常どおり動作します。ページを移動した場合は収集モードが終了するため、新しいページでは再度「収集」を押してください。
+解析に成功したリンクをもう一度クリックすると、現在選択している画像と並び順を選択中の形式で保存します。全解除後は並び順を保ったまま項目の選択を案内します。結果が0件なら同じリンクでも再解析します。別のリンクは新しく解析し、解析に失敗したリンクの再クリックは解析を再試行します。「収集停止」を押すと通常のリンク操作に戻ります。解析・保存中のリンククリックは移動せず、追加の解析も行いません。修飾キー付きクリックとHTTP/HTTPS以外のリンクは通常どおり動作します。ページを移動した場合は収集モードが終了するため、新しいページでは再度「収集」を押してください。
 
 #### 画像の選択・表示・並び順
 

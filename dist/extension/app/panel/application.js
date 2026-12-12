@@ -31,6 +31,7 @@ export function createPanelApplication(elements) {
     });
     const appView = createAppView(elements, item => imageCollection.positionOf(item));
     let status = { message: "", state: "info", progress: "" };
+    let selectionNotice;
     const imagePreviewLoader = createImagePreviewLoader();
     const imageListView = createImageListView({
         collection: imageCollection,
@@ -104,6 +105,8 @@ export function createPanelApplication(elements) {
     function selectionChanged() {
         if (exportSession.selectionChanged() && !busy)
             setStatus(t("selectionChanged"), "info");
+        else if (!busy && status === selectionNotice && exportSelectedItems().length)
+            setStatus("");
         collectionController.publishState();
         render();
     }
@@ -129,6 +132,10 @@ export function createPanelApplication(elements) {
             startScan(url);
         },
         onExport: startExport,
+        onSelectionRequired() {
+            setStatus(chrome.i18n.getMessage("collectionSelect"));
+            selectionNotice = status;
+        },
         onError(error) {
             exportSession.invalidateCompletion();
             setStatus(error instanceof Error ? localizeErrorMessage(error.message, "errorCollectionStart", true) : t("errorCollectionStart"), "error");

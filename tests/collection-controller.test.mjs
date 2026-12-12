@@ -12,6 +12,7 @@ function setup() {
   const ports = [];
   const scans = [];
   let exports = 0;
+  let notices = 0;
   let busy = false;
   let disposed = false;
   let canExport = true;
@@ -70,6 +71,7 @@ function setup() {
     canExport: () => canExport,
     onScanUrl: url => scans.push(url),
     onExport: () => { exports += 1; },
+    onSelectionRequired: () => { notices += 1; },
     onError: error => errors.push(error),
   });
 
@@ -81,6 +83,7 @@ function setup() {
     scans,
     errors,
     get exports() { return exports; },
+    get notices() { return notices; },
     set busy(value) { busy = value; },
     set disposed(value) { disposed = value; },
     set canExport(value) { canExport = value; },
@@ -148,6 +151,12 @@ test("busy・中断・古い接続は無視し、成功した同じURLは保存�
     assert.deepEqual(oldPort.messages.at(-1), {busy: false, pdfUrl: url, canExport: true});
     oldPort.send({url});
     assert.equal(fixture.exports, 1);
+    fixture.canExport = false;
+    oldPort.send({url});
+    assert.equal(fixture.notices, 1);
+    assert.equal(fixture.exports, 1);
+    assert.deepEqual(fixture.scans, [url]);
+    fixture.canExport = true;
 
     fixture.controller.stop();
     await fixture.controller.toggle();
