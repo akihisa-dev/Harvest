@@ -78,7 +78,11 @@ Video-only recommended/MP4 exports save each selected video separately, using th
 
 These video-only recommended/MP4 files are saved one at a time through Chrome's download manager. Success is shown only after every download completes, including any destination selection or Chrome confirmation. Refusal, failure, and cancellation are not treated as success. Only unsaved files are retried, retaining their original sequence numbers. Completed files are not undone. Existing files are not overwritten: Chrome chooses a non-conflicting filename.
 
-Choose **Audio (MP3)** in the video section to save only audio from supported MP4/WebM videos, including the existing YouTube route. MP3 compression is implemented in Harvest itself, without an additional encoding library. The existing bundled reader decodes the primary audio track, which is then encoded locally as MPEG-1 Layer III at 320 kbps. Mono/stereo at 32, 44.1, and 48 kHz retain their sample rate and channel count; unsupported inputs fail with an explanation. Recompression can change sound quality. Long blocks are used without a psychoacoustic model; transient-rich audio can have more audible artifacts. Encoder delay and final frame padding may add up to about 70 ms.
+Choose **Audio (MP3)** in the video section to save the primary audio from supported MP4/WebM videos, including the existing YouTube route. MP3 compression is implemented in Harvest itself, without an additional encoding library. The existing bundled reader decodes the primary audio track, which is then encoded locally as MPEG-1 Layer III at 320 kbps. Mono/stereo at 32, 44.1, and 48 kHz retain their sample rate and channel count; unsupported inputs fail with an explanation. Recompression can change sound quality. Long blocks are used without a psychoacoustic model; transient-rich audio can have more audible artifacts. Encoder delay and final frame padding may add up to about 70 ms.
+
+**Before sharing an MP3**, check the embedded title and cover, including for files inside a ZIP. If a thumbnail URL is available, Harvest requests the image from its host and converts it to JPEG locally. When the JPEG is at most 4 MiB and the result fits the output limit, Harvest embeds the cover and a track title based on the planned filename. If the image is unavailable, cannot be processed or exceeds either limit, Harvest saves the audio without these tags.
+
+The temporary data stays in memory during processing. Renaming a saved file leaves its embedded title and cover intact. To remove them, edit the tags in a copy using an MP3 tag editor and check the copy before sharing.
 
 Videos without audio or unsupported audio fail with an explanation before any download begins. Audio outputs download individually; mixed image/audio outputs use a ZIP. Extraction is limited to 512 MiB and 120 seconds per file. Input videos retain existing source size limits (YouTube fetches only the default/original AAC audio for MP3). Temporary audio stays in panel/worker memory with the same completion, cancellation, retry, and cleanup rules as video. Chrome chooses non-conflicting filenames. No additional permission, dependency, permanent storage, or external conversion service is added.
 
@@ -268,7 +272,11 @@ PDFは画像の元の大きさに合わせて1枚ずつページを作成しま�
 
 動画のみのrecommended/MP4はChromeのダウンロード管理機能で1件ずつ保存し、全件の完了を確認してから「保存しました」と表示します。保存先の選択やChromeの確認が必要な場合は完了するまで待ちます。拒否・失敗・中止があった場合は成功扱いにせず、未保存分だけを元の連番で再試行できます。完了済みのファイルは取り消しません。同名の既存ファイルは上書きせず、Chromeが重複を避ける名前に変更します。
 
-動画の形式で**音声（MP3）**を選ぶと、対応するMP4・WebM動画から音声だけを保存できます。既存のYouTube取得経路にも適用します。MP3への圧縮処理はHarvest内に自作し、変換用ライブラリは追加していません。既存の同梱ライブラリで主音声を読み取り、端末内で320kbpsのMP3へ圧縮します。32・44.1・48kHzのモノラル・ステレオは周波数とチャンネル数を維持し、未対応の入力は理由を表示して止めます。再圧縮で音質は変化します。長い区間を使う方式で聴覚に応じた調整を行わないため、急激に変わる音では歪みが出やすくなります。変換の遅延と末尾の補完により、最大約70ミリ秒の余白が加わる場合があります。
+動画の形式で**音声（MP3）**を選ぶと、対応するMP4・WebM動画から主音声を保存できます。既存のYouTube取得経路にも適用します。MP3への圧縮処理はHarvest内に自作し、変換用ライブラリは追加していません。既存の同梱ライブラリで主音声を読み取り、端末内で320kbpsのMP3へ圧縮します。32・44.1・48kHzのモノラル・ステレオは周波数とチャンネル数を維持し、未対応の入力は理由を表示して止めます。再圧縮で音質は変化します。長い区間を使う方式で聴覚に応じた調整を行わないため、急激に変わる音では歪みが出やすくなります。変換の遅延と末尾の補完により、最大約70ミリ秒の余白が加わる場合があります。
+
+**MP3を共有する前に**、ZIP内のファイルも含め、曲名とカバー画像を確認してください。動画のサムネイルURLがある場合、Harvestはその配信元から画像を取得し、端末内でJPEGに変換します。JPEGが4 MiB以下で、付加後も出力上限に収まる場合、保存予定のファイル名に基づく曲名とカバー画像をMP3に埋め込みます。画像がない場合や取得・変換に失敗した場合、いずれかの上限を超える場合は、この情報を付けずに音声を保存します。
+
+作業用データは処理中のメモリで扱います。保存後はファイル名を変えても曲名とカバー画像が残ります。削除するにはMP3のコピーをタグ編集ソフトで開き、曲名とカバー画像を消してから共有するファイルを確認してください。
 
 音声のない動画や未対応の音声は理由を表示し、全件の準備ができるまで保存を開始しません。動画だけの選択では音声を個別保存し、画像と混在する場合はZIPへまとめます。取り出しは1件512 MiB・120秒が上限です。元動画の取得上限は従来どおりで、YouTubeはMP3保存時に既定・原音のAAC音声だけを取得して変換します。一時的な音声はパネルとWorkerのメモリだけに保持し、保存完了・準備中の中止・パネル終了で破棄します。保存開始後の失敗・中止は、動画と同じ再試行・破棄規則に従います。既存ファイルは上書きせず、Chromeが重複しない名前を選びます。追加権限・依存・永続保存・変換用の外部送信はありません。
 
