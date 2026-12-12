@@ -50,10 +50,12 @@ function renderExtensions(element: HTMLElement, extensions: readonly (string | n
 function renderRecommendations(
   choices: readonly {readonly format: string; readonly input: HTMLInputElement}[],
   recommendations: readonly {readonly format: string; readonly reason: "preserve" | "series" | "playback"}[],
+  preserve = t("recommendationPreserve"),
 ): string[] {
-  const reasons = recommendations.map(({format, reason}) => ({format, text: t(
-    reason === "series" ? "recommendationSeries" : reason === "playback" ? "recommendationPlayback" : "recommendationPreserve",
-  )}));
+  const reasons = recommendations.map(({format, reason}) => ({
+    format,
+    text: reason === "preserve" ? preserve : t(reason === "series" ? "recommendationSeries" : "recommendationPlayback"),
+  }));
   for (const {format, input} of choices) {
     const reason = reasons.find(candidate => candidate.format === format);
     const description = reason ? t("recommendation", {reason: reason.text}) : "";
@@ -119,9 +121,14 @@ export function createAppView(elements: AppElements, positionOf: (item: ImageIte
     const images=selectedItems.filter(item=>item.kind !== "video"),videos=selectedItems.filter(item=>item.kind === "video");
     const outputFormat = snapshot.export.resolvedImageFormat;
     const recommendedFormat = format === "recommend" ? outputFormat : snapshot.export.recommendedImageFormat;
+    const hasYoutube = videos.some(item => item.youtube);
+    const videoPreservation = hasYoutube
+      ? t(videos.every(item => item.youtube) ? "recommendationYoutube" : "recommendationMixedVideo")
+      : t("recommendationPreserve");
     const reasons = [...new Set([
-      ...renderRecommendations(exportFormatInputs, snapshot.export.recommendations),
-      ...renderRecommendations(elements.videoExportFormatInputs, videoRecommendations(selectedItems)),
+      ...renderRecommendations(exportFormatInputs, snapshot.export.recommendations,
+        hasYoutube ? t("recommendationImages") : t("recommendationPreserve")),
+      ...renderRecommendations(elements.videoExportFormatInputs, videoRecommendations(selectedItems), videoPreservation),
     ])];
     renderExtensions(elements.exportOriginalExtension, images.map(originalItemExtension));
     renderExtensions(elements.videoOriginalExtension,videos.map(originalItemExtension));

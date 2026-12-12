@@ -91,6 +91,25 @@ test("日英の操作・動画保存失敗・ライセンス画面が同じ表�
           assert.ok(name.includes(size) && name.includes(ja ? "2枚" : "2 images"));
         }
       }
+      await page.evaluate(() => {
+        const videoId = "abcDEF12345";
+        chrome.scripting.executeScript = async () => [{result: {
+          url: "https://source.example.test/gallery", title: "Video", images: [],
+          media: [{url: "https://www.youtube.com/watch?v=" + videoId, kind: "video",
+            youtube: {videoId, quality: "1080p", bytes: 1000}}],
+        }}];
+      });
+      await page.locator("#scan").click();
+      await page.waitForFunction(() => document.querySelector("#scan").dataset.scanning === "false");
+      const videoOriginal = page.locator("#video-export-format-original");
+      const assembled = ja ? /再圧縮せずMP4/ : /MP4 without re-encoding/;
+      assert.match(await videoOriginal.getAttribute("aria-description"), assembled);
+      assert.match(await page.locator("#export-media-hint").textContent(), assembled);
+      await page.locator("#all-selection").uncheck();
+      assert.equal(await videoOriginal.getAttribute("aria-description"), null);
+      assert.doesNotMatch(await page.locator("#export-media-hint").textContent(), assembled);
+      await page.locator("#all-selection").check();
+      assert.match(await videoOriginal.getAttribute("aria-description"), assembled);
       for (const list of ["other", "bookmarks"]) {
         await page.evaluate(list => {
           const url = "https://x.com/i/history";
