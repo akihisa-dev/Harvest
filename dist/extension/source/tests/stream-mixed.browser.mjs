@@ -3,13 +3,11 @@ import assert from 'node:assert/strict';
 import {basename} from 'node:path';
 import test from 'node:test';
 import {streamSite} from './support/stream-site.mjs';
-import {animationPanel,readCompletedDownload} from './support/animation-panel.mjs';
+import {readCompletedDownload} from './support/animation-panel.mjs';
 import {mediaFixturePage} from './support/media-fixture-page.mjs';
 
-for(const type of ['video/mp4','application/octet-stream'])test(`録画の実通信応答をMP3と画像混在ZIPへ渡す: ${type}`,{timeout:90000},async t=>{
- const {page}=await animationPanel(t,new Map());
- const generator=await mediaFixturePage(t,page);
- const bytes=await generator.evaluate(async()=>{
+async function makeSample(generator) {
+ return generator.evaluate(async()=>{
   const {Output,Mp4OutputFormat,BufferTarget,CanvasSource,AudioBufferSource}=await import('/mediabunny.js');
   const canvas=new OffscreenCanvas(32,24);canvas.getContext('2d').fillRect(0,0,32,24);
   const target=new BufferTarget(),output=new Output({format:new Mp4OutputFormat(),target});
@@ -20,7 +18,21 @@ for(const type of ['video/mp4','application/octet-stream'])test(`録画の実通
   await Promise.all([(async()=>{for(let i=0;i<4;i++)await video.add(i/10,.1);video.close();})(),(async()=>{await audio.add(buffer);audio.close();})()]);
   await output.finalize();return [...new Uint8Array(target.buffer)];
  });
- const fixture=await streamSite(t,{recording:Buffer.from(bytes),contentType:type,includeImage:true}),panel=fixture.panel;
+}
+
+for(const type of ['video/mp4','application/octet-stream'])test(`録画の実通信応答をMP3と画像混在ZIPへ渡す: ${type}`,{timeout:90000},async t=>{
+ let generator;
+ const fixture=await streamSite(t,{
+  contentType:type,includeImage:true,
+  async createRecording(panel) {
+   generator=await mediaFixturePage(t,panel);
+   return Buffer.from(await makeSample(generator));
+  },
+ });
+ const {panel,recording}=fixture;
+ assert.equal(generator.context(),panel.context());
+ assert.equal(await generator.evaluate(()=>document.cookie), '');
+ assert.ok(!fixture.requests.some(r=>r.path.endsWith('/download.aspx')));
  await fixture.scan('stream');await panel.locator('#video-export-format-mp3').check();await panel.locator('#export').click();
  await panel.waitForFunction(()=>document.querySelector('#status').dataset.state==='success');
  const read=async()=>{const item=await panel.evaluate(async()=>(await chrome.downloads.search({id:window.downloadIds.at(-1)}))[0]);return {item,bytes:await readCompletedDownload(item.filename)};};
@@ -36,6 +48,8 @@ for(const type of ['video/mp4','application/octet-stream'])test(`録画の実通
  await panel.waitForFunction(()=>document.querySelector('#status').dataset.state==='success');
  const zip=await read();assert.match(zip.item.filename,/\.zip$/);assert.equal(basename(zip.item.filename),anticipated);
  const entries=readStoredZipBytes(zip.bytes);
- assert.equal(entries.length,2);assert.ok(entries.some(entry=>entry.bytes.equals(Buffer.from(bytes))));
- assert.ok(fixture.requests.filter(r=>r.path.endsWith('/download.aspx')).every(r=>r.authenticated));
+ assert.equal(entries.length,2);assert.ok(entries.some(entry=>entry.bytes.equals(recording)));
+ const downloads=fixture.requests.filter(r=>r.path.endsWith('/download.aspx'));
+ assert.equal(downloads.filter(r=>r.method==='GET').length,2);
+ assert.ok(downloads.every(r=>r.authenticated));
 });

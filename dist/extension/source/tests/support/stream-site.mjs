@@ -17,8 +17,6 @@ export async function streamSite(t, options = {}) {
   const host = 'harvest-fixture.sharepoint.com';
   const filename = options.filename ?? 'meeting.mp4';
   const path = '/sites/team/Documents/Recordings/' + filename;
-  const recording = options.recording ?? Buffer.alloc(65 * 1024 ** 2);
-  if (!options.recording) {recording.set(mp4Bytes);recording.writeUInt32BE(recording.length - mp4Bytes.length, mp4Bytes.length);recording.write('free', mp4Bytes.length + 4);}
   const requests = [], sockets = new Set();
   let permission = 'allowed', savedFilename;
   const server = createServer({key, cert}, (request, response) => {
@@ -100,7 +98,16 @@ export async function streamSite(t, options = {}) {
   const cdp = await context.browser().newBrowserCDPSession();
   const {id} = await cdp.send('Extensions.loadUnpacked', {path: resolve('dist/extension')});
   await cdp.send('Browser.setDownloadBehavior', {behavior: 'default'});
-  const errors = [], networkErrors = [], panel = await context.newPage(), playback = await context.newPage();
+  const errors = [], networkErrors = [], panel = await context.newPage();
+  // Generate media before opening the playback tab or signing in.
+  const supplied = options.createRecording ? await options.createRecording(panel) : options.recording;
+  const recording = supplied ?? Buffer.alloc(65 * 1024 ** 2);
+  if (!supplied) {
+    recording.set(mp4Bytes);
+    recording.writeUInt32BE(recording.length - mp4Bytes.length, mp4Bytes.length);
+    recording.write('free', mp4Bytes.length + 4);
+  }
+  const playback = await context.newPage();
   panel.on('requestfailed', request => networkErrors.push({url: request.url(), error: request.failure()?.errorText}));
   panel.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
