@@ -33,7 +33,8 @@ export function createSplitExportSession(options) {
             : pending && retryRequired(pending) ? { phase: "retry-required", pending, progress: "" }
                 : saved ? { phase: "saved", pending: null, progress: "" }
                     : { phase: selected.length ? "ready" : "empty", pending: null, progress: "" };
-        return { format: settings.imageFormat, resolvedImageFormat: resolvedFormat(selected, recommendations), videoFormat: settings.videoFormat, includeSourcePage: settings.includeSourcePage, selected, view };
+        return { format: settings.imageFormat, resolvedImageFormat: resolvedFormat(selected, recommendations), videoFormat: settings.videoFormat, includeSourcePage: settings.includeSourcePage, selected, view,
+            needsConfirmation: Boolean(pending?.unconfirmed) };
     }
     return {
         get format() { return settings.imageFormat; },
@@ -47,7 +48,7 @@ export function createSplitExportSession(options) {
             // change, cancellation or setting change invalidates this fast path.
             if (active?.acceptsCompletion && controller?.isRunning) {
                 const { imageFormat, ...snapshot } = active.snapshot;
-                return { ...snapshot, format: imageFormat,
+                return { ...snapshot, format: imageFormat, needsConfirmation: Boolean(controller.pending?.unconfirmed),
                     view: { phase: "running", pending: controller.pending, progress: controller.progress } };
             }
             return readState(options.getSelectedItems());

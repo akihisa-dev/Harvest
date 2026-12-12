@@ -48,7 +48,9 @@ Controls follow the browser or system light/dark setting, including changes whil
 
 Controls are monochrome, while images and saved PDFs retain their original colors. Analysis initially opens the image list. URL entry, Analyze, Clear, and Collect are at the top; format, saving, source-page settings, viewer switching, and group controls are to the right of the images. **Viewer mode** previews selected images; **Back to image list** returns to the list. Select images with thumbnails or Previous/Next, and zoom with the wheel or zoom buttons. While zoomed in, Tab to the image area and use the arrow keys to pan or Home to return to the center.
 
-Drag a zoomed image to pan. Group labels show counts, and image labels show positions in the full collection. Save controls show the selected item count, progress while saving, and a retry action after failure; completion shows the saved count. Click the save button again during saving to cancel while retaining the progress display. Once requests and conversion stop, prepared images are discarded and saving becomes available again. Incomplete PDFs and ZIPs are not saved; the same selection can be saved again.
+Drag a zoomed image to pan. Group labels show counts, and image labels show positions in the full collection. Save controls show the selected item count, progress while saving, and a retry action after failure. Once saving finishes, they show the saved count. Click the save button again to cancel. If you stop during preparation before any download request, Harvest discards the prepared data. It never saves an incomplete PDF or ZIP.
+
+After a download request, Chrome may finish saving despite cancellation. If the result is unknown, check Downloads in Chrome. With the same selection, order and settings, **Check & resume** checks that download first and can continue saving remaining items. It skips completed files. **Retry failed files** is available after a confirmed failure. The panel keeps prepared data and download results in memory for retries. Changing the selection, order or settings, replacing or clearing the results, or closing the panel discards that retry state. Files already saved remain on disk.
 
 The all-images eye and checkbox control visibility and save selection for the whole collection; group controls affect only their own group. A crossed-out eye indicates hidden images. When there are many groups, only the group list scrolls; save settings and collection-wide visibility and selection controls stay fixed. Narrow, short panels use compact controls to keep the last group reachable.
 
@@ -246,7 +248,9 @@ Xのブックマークでは、Xが受信した一覧の投稿IDとメディア�
 
 操作欄はモノクロですが、画像と保存したPDFは元の色を保ちます。解析後はビュアーではなく画像一覧を初期表示します。URL入力・解析・クリア・収集は上部に、保存形式と保存・出典ページの設定・ビュアー切り替え・画像グループの操作は画像の右側に並びます。「ビュアーモード」で保存対象の画像を確認し、「画像一覧に戻る」で一覧へ切り替えられます。ビュアーではサムネイルや前後ボタンで画像を選び、ホイールまたは拡大縮小ボタンで拡大・縮小できます。拡大後は画像領域へTabでフォーカスし、矢印キーで表示位置を移動、Homeで中央へ戻せます。
 
-拡大中は画像をドラッグして表示位置を動かせます。グループ名には枚数、各画像には収集結果全体での順番を表示します。保存ボタンには選択件数、保存中には画像・PDFなど枚数のある保存は枚数、動画・音声だけの保存はパーセントの進捗、失敗時には再試行の操作、保存完了時には保存件数を表示します。保存中に同じボタンをもう一度押すと、進捗表示を保ったまま保存を中止できます。通信と変換の終了後に準備済みの画像を破棄し、通常の保存可能状態へ戻ります。不完全なPDF・ZIPは保存せず、同じ対象を再度保存できます。
+拡大中は画像をドラッグして表示位置を動かせます。グループ名には枚数、各画像には収集結果全体での順番を表示します。保存ボタンには選択件数、保存中には画像・PDFなど枚数のある保存は枚数、動画・音声だけの保存はパーセントの進捗、失敗時には再試行の操作、保存完了時には保存件数を表示します。保存中に同じボタンをもう一度押すと中止できます。まだダウンロードを依頼していない準備段階で中止した場合は、準備済みのデータを破棄します。不完全なPDF・ZIPは保存しません。
+
+Chromeにダウンロードを依頼した後は、中止しても保存が完了する場合があります。結果が分からないときはChromeのダウンロード画面を確認してください。選択・順序・設定を保ったまま「確認して保存を再開」を押すと、前のダウンロードの状況を確認し、完了分を飛ばして残りの保存に進む場合があります。失敗が確定した場合は「失敗分を再試行」でやり直せます。再試行に使う準備済みデータや保存状況はパネルのメモリで保持します。選択・順序・設定の変更、解析結果の置き換え、クリア、パネル終了でこの情報を破棄します。保存済みのファイルは残ります。
 
 全画像の目とチェックボックスで、収集結果全体の表示・保存対象を切り替えます。各グループの目とチェックボックスでは、そのグループだけを切り替えられます。斜線の付いた目は非表示を示します。グループが多いときはグループ名の領域だけをスクロールでき、保存設定や全体の表示・選択ボタンは固定されます。狭幅で高さが低い場合は操作欄を圧縮して、末尾のグループも操作できる領域を確保します。
 

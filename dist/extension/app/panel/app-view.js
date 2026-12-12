@@ -11,7 +11,7 @@ function exportButtonLabel(state) {
     if (view.phase === "running")
         return view.progress;
     if (view.phase === "retry-required")
-        return t("exportRetry");
+        return t(state.needsConfirmation ? "exportCheckResume" : "exportRetry");
     if (!selected.length)
         return t("save");
     return t(view.phase === "saved" ? "exportFilesSaved" : "exportSelectionAction", { count: selected.length, plural: formatPlural(selected.length) });
@@ -48,7 +48,8 @@ export function createAppView(elements, positionOf) {
     const updateEmptyState = createEmptyStateView({ container: emptyElement, logo: emptyLogoElement, message: emptyMessageElement });
     function renderProgress(snapshot) {
         const { selected, view } = snapshot.export;
-        const status = snapshot.status;
+        const checking = view.phase === "running" && snapshot.export.needsConfirmation;
+        const status = checking ? { ...snapshot.status, message: t("exportChecking") } : snapshot.status;
         const success = status.state === "success";
         setMotionText(statusElement, success ? "" : status.state === "busy" ? status.progress : status.message);
         statusElement.setAttribute("aria-label", status.state === "busy" ? status.message : "");
@@ -58,13 +59,18 @@ export function createAppView(elements, positionOf) {
         const running = view.phase === "running";
         exportButton.dataset["saving"] = String(running);
         exportButton.dataset["saved"] = String(view.phase === "saved");
-        if (running && status.state === "busy") {
+        const label = exportButtonLabel(snapshot.export);
+        const confirm = view.phase === "retry-required" && snapshot.export.needsConfirmation;
+        const action = confirm ? `${label} ${t("exportCheckResumeHint")}` : label;
+        if (confirm)
+            exportButton.setAttribute("aria-label", action);
+        else if (running && (checking || status.state === "busy")) {
             exportButton.setAttribute("aria-label", `${status.message} ${t("exportCancelHint")}`);
         }
         else if (!running)
             exportButton.removeAttribute("aria-label");
-        setButtonLabel(exportButton, exportButtonLabel(snapshot.export));
-        exportButton.title = running ? `${view.progress} — ${t("exportCancelHint")}` : exportButton.textContent;
+        setButtonLabel(exportButton, label);
+        exportButton.title = running ? `${view.progress} — ${t("exportCancelHint")}` : action;
         exportButton.disabled = (snapshot.busy && !running) || !selected.length;
     }
     function renderFailures({ format, view }) {

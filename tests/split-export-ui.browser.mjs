@@ -21,7 +21,7 @@ test('日英320/400/800幅と明暗で独立形式を表示し、キーボード
   const measurements=await page.evaluate(async()=>{
    const {t}=await import('./panel/localization.js'),{setButtonLabel}=await import('./panel/button-state.js');
    const button=document.querySelector('#export'),results=[];
-   const labels=[...[1,2,999,1000].map(count=>t('exportSelectionAction',{count,plural:count===1?'':'s'})),t('prepareFiles',{completed:999,total:1000}),t('saveFiles',{completed:999,total:1000}),t('exportCancelHint'),t('exportRetry')];
+   const labels=[...[1,2,999,1000].map(count=>t('exportSelectionAction',{count,plural:count===1?'':'s'})),t('prepareFiles',{completed:999,total:1000}),t('saveFiles',{completed:999,total:1000}),t('exportCancelHint'),t('exportRetry'),t('exportCheckResume')];
    for(const label of labels){
     button.dataset.saving=String(label.includes('…')||label.includes('999'));setButtonLabel(button,label);
     const range=document.createRange();range.selectNodeContents(button.querySelector('.button-label'));const bounds=button.getBoundingClientRect(),style=getComputedStyle(button),left=bounds.left+parseFloat(style.paddingLeft)+1,right=bounds.right-parseFloat(style.paddingRight)-1;
