@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import {copyRuntimeModules} from "../scripts/build/runtime.mjs";
 import { checkRelativeImports, findModuleSpecifiers } from "../scripts/build-imports.mjs";
 
 test("imports are read from syntax and ignore comments and string contents", () => {
@@ -36,4 +37,35 @@ test("missing relative import targets are rejected", async (t) => {
   const importer = join(directory, "app", "index.js");
   await writeFile(importer, 'import "./missing.js";\n');
   await assert.rejects(checkRelativeImports([importer], directory), /import先が配布物にありません/);
+});
+
+test("Mediabunny imports resolve across callers and quoting without touching unrelated text", async t => {
+  const root = await mkdtemp(join(tmpdir(), "harvest-vendor-imports-"));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const input = join(root, ".compiled", "extension");
+  const examples = ["workers/audio-codec.js", "workers/mp4-codec.js", "workers/youtube-mux.js",
+    "media/original-media-validation.js", "other/nested/module.js"];
+  const note = '// import "harvest-vendor-mediabunny";\nconst name = "harvest-vendor-mediabunny";\n';
+  const code = note + "import {Input} from 'harvest-vendor-mediabunny';\n"
+    + 'export {Output} from "harvest-vendor-mediabunny";\n'
+    + "const lazy = import('harvest-vendor-mediabunny');";
+  for (const name of examples) {
+    await mkdir(join(input, name, ".."), {recursive: true});
+    await writeFile(join(input, name), code);
+  }
+  await copyRuntimeModules(root);
+  const vendor = join(root, "app", "vendor", "mediabunny");
+  await mkdir(vendor, {recursive: true});
+  await writeFile(join(vendor, "index.js"), "");
+  for (const name of examples) {
+    const file = join(root, "app", name);
+    const output = await readFile(file, "utf8");
+    const target = (name.startsWith("other/") ? "../../" : "../") + "vendor/mediabunny/index.js";
+    assert.ok(output.startsWith(note));
+    assert.deepEqual(findModuleSpecifiers(output, file), [target, target, target]);
+    await checkRelativeImports([file], root);
+  }
+  const bad = join(root, "app", "missed.js");
+  await writeFile(bad, code);
+  await assert.rejects(checkRelativeImports([bad], root), /missed\.js.*harvest-vendor-mediabunny/);
 });

@@ -2,6 +2,7 @@ import {spawnSync} from "node:child_process";
 import {copyFile, mkdir, readFile, readdir, writeFile} from "node:fs/promises";
 import {dirname, join, sep} from "node:path";
 import {copyJxlVendor, rewriteJxlAdapter, verifyJxlPackage} from "../jxl-build.mjs";
+import {resolveMediabunny} from "../build-imports.mjs";
 import {copyMediabunnyVendor} from "../mediabunny-build.mjs";
 
 async function trimVendorJavaScript(directory) {
@@ -37,14 +38,10 @@ export async function copyRuntimeModules(stage) {
       ? join(stage, "background.js")
       : join(stage, "app", file === "app.js" ? "index.js" : file);
     await mkdir(dirname(destination), { recursive: true });
+    const code = await readFile(source, "utf8");
+    await writeFile(destination, resolveMediabunny(code, destination, stage));
     if (modulePath === "workers/jxl-codec.js") {
-      await copyFile(source, destination);
       await rewriteJxlAdapter(destination, "../vendor");
-    } else if (["workers/audio-codec.js", "workers/mp4-codec.js", "workers/youtube-mux.js", "media/original-media-validation.js"].includes(modulePath)) {
-      const code = await readFile(source, "utf8");
-      await writeFile(destination, code.replace('from "harvest-vendor-mediabunny"', 'from "../vendor/mediabunny/index.js"'));
-    } else {
-      await copyFile(source, destination);
     }
   }
 }

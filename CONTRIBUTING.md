@@ -33,7 +33,7 @@ Node/pnpmの版確認は`scripts/lib/runtime.mjs`で共用します。`check-run
 
 Windowsでは既存の配布ZIPを置き換える前に、一時ZIPを開き直して配布対象のファイル一覧と各ファイルの展開内容のSHA-256を元ファイルと照合します。破損や不足がある場合は以前のZIPを保持して停止します。Windows以外でもPowerShell Coreがあれば `HARVEST_TEST_WINDOWS_ZIP=1 node --test tests/archive-transaction.test.mjs` でこの経路を検査できます。
 
-`src/extension/`は実行場所と責務ごとのサブディレクトリを持ち、配布物の`app/`にも同じ階層を保ちます。パネルとバックグラウンドの入口は従来どおり`app/index.js`と`background.js`です。同梱ライブラリは`app/vendor/`へ配置し、コーデックからの参照をビルド時に解決します。`check:build`はimportだけでなく`new URL(..., import.meta.url)`によるWorker等の参照先も確認します。
+`src/extension/`は実行場所と責務ごとのサブディレクトリを持ち、配布物の`app/`にも同じ階層を保ちます。パネルとバックグラウンドの入口は従来どおり`app/index.js`と`background.js`です。同梱ライブラリは`app/vendor/`へ配置し、Mediabunnyの参照は構文解析で取り出し、参照元からの相対パスへビルド時に変換します。配布コードに解決前の `harvest-vendor-` で始まる参照が残ると検査で該当ファイルを示します。`check:build`はimportだけでなく`new URL(..., import.meta.url)`によるWorker等の参照先も確認します。
 
 `pnpm check:architecture`は依存方向・実行時循環・ページ注入関数の実行時import・coreとWorkerの型環境を検査します。通常の`verify`に含まれるため、新しいモジュールも同じ境界を守る必要があります。動的importの参照先も文字列リテラルで指定し、変数経由で依存検査をすり抜けないようにします。詳細は[src/extension/README.md](src/extension/README.md)を参照してください。Nodeで生成済みJavaScriptを検証する際の形式推測をなくすため、packageのモジュール形式は`type: module`で明示しています。
 

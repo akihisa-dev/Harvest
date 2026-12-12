@@ -4,7 +4,7 @@ import ts from "typescript";
 // is not an in-process import edge for layer or cycle checks.
 export function moduleReferences(sourceFile) {
   const references = [];
-  const add = (kind, node) => references.push({kind, specifier: node && ts.isStringLiteralLike(node) ? node.text : null});
+  const add = (kind, node) => references.push({kind, node, specifier: node && ts.isStringLiteralLike(node) ? node.text : null});
   function visit(node) {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       add("module", node.moduleSpecifier);
