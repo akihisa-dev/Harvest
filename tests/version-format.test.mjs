@@ -7,6 +7,7 @@ import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {assertExtensionVersion} from "../scripts/lib/extension-version.mjs";
 import {buildExtension} from "../scripts/build/pipeline.mjs";
+import {fixtureEnvironment} from "./support/git-fixture.mjs";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
 const versionFiles = ["package.json", "manifest.template.json", "dist/extension/manifest.json"];
@@ -23,7 +24,7 @@ function fixture(t) {
     mkdirSync(dirname(join(root, file)), {recursive: true});
     writeFileSync(join(root, file), JSON.stringify({...(index ? manifest : packageJson), version: versions[index]}));
   });
-  const run = script => spawnSync(process.execPath, [join(root, "scripts", script)], {cwd: root, encoding: "utf8"});
+  const run = script => spawnSync(process.execPath, [join(root, "scripts", script)], {cwd: root, env: fixtureEnvironment(), encoding: "utf8"});
   return {root, writeVersions, run};
 }
 
@@ -56,7 +57,7 @@ test("同期した不正な版も版検査・manifest検査・配布入口で拒
 
 test("ステージで同期したプレリリース版も拒否し、採番の上限越えを各加算で止める", t => {
   const {root, writeVersions, run} = fixture(t);
-  const git = (...args) => execFileSync("git", args, {cwd: root, stdio: "pipe"});
+  const git = (...args) => execFileSync("git", args, {cwd: root, env: fixtureEnvironment(), stdio: "pipe"});
   git("init", "--quiet");
   writeVersions(["1.0.1-beta.1", "1.0.1-beta.1", "1.0.1-beta.1"]);
   git("add", ...versionFiles);

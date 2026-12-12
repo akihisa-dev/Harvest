@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import {fixtureEnvironment} from "./support/git-fixture.mjs";
 
 const checker = fileURLToPath(new URL("../scripts/check-version-staged.mjs", import.meta.url));
 const next = fileURLToPath(new URL("../scripts/version-next.mjs", import.meta.url));
@@ -24,12 +25,12 @@ test("未反映コミットの区分を順次加算し、下位桁をリセッ�
 test("通常コミットは版更新を要求せず、版更新では同期と登録漏れを検出する", t => {
   const root = mkdtempSync(join(tmpdir(), "harvest-version-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git = (...args) => execFileSync("git", args, { cwd: root, env: fixtureEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const write = (file, value) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), JSON.stringify(value));
   };
-  const check = () => spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+  const check = () => spawnSync(process.execPath, [checker], { cwd: root, env: fixtureEnvironment(), encoding: "utf8" });
   git("init", "--quiet");
   git("config", "user.name", "Test");
   git("config", "user.email", "test@example.invalid");
