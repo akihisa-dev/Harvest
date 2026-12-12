@@ -65,7 +65,17 @@ export function createSplitExportSession(options: Options) {
     get videoFormat() {return settings.videoFormat;},
     get includeSourcePage() {return settings.includeSourcePage;},
     get selectedItems() {return options.getSelectedItems();},
-    get state(): ExportSessionState {return readState(options.getSelectedItems());},
+    get state(): ExportSessionState {
+      const controller = options.getController();
+      // Progress changes independently of the immutable request. A selection
+      // change, cancellation or setting change invalidates this fast path.
+      if (active?.acceptsCompletion && controller?.isRunning) {
+        const {imageFormat, ...snapshot} = active.snapshot;
+        return {...snapshot, format: imageFormat,
+          view: {phase: "running", pending: controller.pending, progress: controller.progress}};
+      }
+      return readState(options.getSelectedItems());
+    },
     get renderState(): ExportRenderState {
       const selected=options.getSelectedItems(),recommendations=imageRecommendations(selected);
       return {...readState(selected,recommendations),recommendations,

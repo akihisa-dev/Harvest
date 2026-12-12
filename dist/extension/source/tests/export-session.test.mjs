@@ -165,3 +165,39 @@ for (const action of ["retry", "settings", "abort"]) {
     assert.equal(session.state.view.phase, action === "retry" ? "saved" : "ready");
   });
 }
+
+test("保存進捗の通知では開始時の選択を共有し、選択変更後は最新の対象を返す", async () => {
+  const selected = Array.from({length:2000}, (_, i) => image(String(i)));
+  let reads = 0, notifications = 0;
+  const controller = {
+    pending:null, isRunning:false, progress:"",
+    discardIfSelectionChanged:() => false,
+    async export(snapshot) {
+      this.isRunning = true;
+      const before = reads;
+      for (let i = 0; i < 2 * selected.length + 2; i++) {
+        this.progress = String(i);
+        const status = session.state;
+        assert.equal(status.view.progress, this.progress);
+        assert.equal(status.view.phase, "running");
+        assert.equal(status.selected, snapshot.selected);
+        notifications++;
+      }
+      assert.equal(reads, before);
+      selected.reverse();
+      session.selectionChanged();
+      assert.equal(session.state.selected[0], selected[0]);
+      assert.notEqual(session.state.selected[0], snapshot.selected[0]);
+      this.isRunning = false;
+    },
+  };
+  const session = createSplitExportSession({
+    imageFormat:"original", videoFormat:"original", includeSourcePage:false,
+    getSelectedItems:() => { reads++; return selected.filter(item => item.selected); },
+    getController:() => controller, isBusy:() => false,
+  });
+  await session.start();
+  assert.equal(notifications, 4002);
+  assert.equal(session.state.view.phase, "ready");
+  assert.deepEqual(session.state.selected, selected);
+});
