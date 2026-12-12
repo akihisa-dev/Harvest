@@ -102,7 +102,9 @@ Conversion workers terminate on success, failure, cancellation, or timeout. Conv
 
 Open a Teams recording's Stream playback page on your organization's SharePoint/OneDrive (`*.sharepoint.com`), then use **Analyze → select the video → Save**. Stream `stream.aspx` pages identify recordings by file path (`id`) or file GUID (`sourcedoc`/`UniqueId`). SharePoint library viewers (`Forms/AllItems.aspx?id=…mp4`) also recognize the selected recording, including blob-based playback; the file must belong to that same library. Ordinary library/folder views retain general page scanning. MP4 file viewers in OneDrive and embedded SharePoint players are also recognized when the selected MP4 or a video is identifiable. Short sharing links must first resolve to the actual player; legacy Stream Classic and personal OneDrive are outside this route.
 
-Harvest checks the ordinary SharePoint `download.aspx` response with a HEAD request, using the existing same-origin login. Download permission is required; view-only playback permission is insufficient. Rejected requests, login HTML, unsupported responses and redirects fail with an explanation. No playback segments, account tokens, extra Chrome permissions, dependencies or external conversion service are used.
+Harvest checks the ordinary SharePoint `download.aspx` endpoint with a HEAD request using the existing same-origin login. Only if HEAD is unsupported (HTTP 405 or 501) does Harvest send a separate GET to that endpoint requesting the first byte (`Range: bytes=0-0`). It verifies the returned range for a partial response (206) and cancels the body after checking the headers. A server that ignores the range (200) may send more than one byte before cancellation. The file download is a separate request.
+
+You need download permission even if you can play the video. A permission denial does not trigger the fallback GET. Rejected requests, login HTML, unsupported responses and redirects fail with an explanation. No playback segments, account tokens, extra Chrome permissions, dependencies or external conversion service are used.
 
 When the selection contains only these recordings, **recommended, MP4 and original** save the original MP4 individually through Chrome's download manager. The recording is streamed to disk without passing through Harvest's Blob/ZIP buffer, so this route has no Harvest 512 MiB or 120-second download limit. Available disk space and browser/server limits still apply. Permission is checked again before saving; completion, reported MIME type and file size are checked before reporting success. This direct route does not perform the body structure inspection used for ordinary media Blobs. Cancellation targets only the current download, and retry skips completed recordings. Chrome avoids overwriting existing files. MP3 conversion and selections mixed with other media retain the existing memory, time and ZIP limits.
 
@@ -290,7 +292,9 @@ PDFは画像の元の大きさに合わせて1枚ずつページを作成しま�
 
 組織のSharePoint／OneDrive（`*.sharepoint.com`）にある録画のStream再生ページをブラウザーで開き、**解析 → 動画を選択 → 保存**で保存できます。`stream.aspx`のファイルパス（`id`）またはファイルID（`sourcedoc`／`UniqueId`）から対象を特定します。SharePointの一覧型再生画面（`Forms/AllItems.aspx?id=…mp4`）も、同じライブラリー内で選択中の録画を対象とし、再生用URLがblobでも識別します。録画を選択していない一覧・フォルダーは従来の一般ページ解析を維持します。OneDriveのMP4表示画面と埋め込みSharePointプレイヤーも、選択中のMP4または動画を特定できる場合に対象とします。短い共有リンクは実際の再生ページまで開いてください。旧Stream Classicと個人用OneDriveはこの取得経路の対象外です。
 
-通常のSharePointダウンロード先（`download.aspx`）に、同一オリジンのログイン状態を使ってヘッダーだけを確認します。閲覧権限とは別にダウンロード権限が必要です。拒否、ログイン画面、未対応の応答、転送があれば理由を表示し、再生用の分割データへ切り替えません。アカウントのトークン取得、Chrome権限・依存の追加、変換用の外部送信はありません。
+通常のSharePointダウンロード先（`download.aspx`）へ、同一オリジンのログイン状態でヘッダーを照会するHEADを送ります。HEADに対応していない場合（HTTP 405・501）だけ、同じ取得先へ先頭1バイトを指定したGET（`Range: bytes=0-0`）を送ります。部分応答（206）では範囲を検査し、ヘッダーの確認後に本文の受信を中止します。サーバーが範囲指定を無視した場合（200）は、中止までに1バイトを超えて受信することがあります。保存用の録画本体は別のリクエストで取得します。
+
+閲覧権限とは別にダウンロード権限が必要です。権限を拒否された場合は確認用のGETに切り替えません。拒否、ログイン画面、未対応の応答、転送があれば理由を表示し、再生用の分割データへ切り替えません。アカウントのトークン取得、Chrome権限・依存の追加、変換用の外部送信はありません。
 
 録画だけを選択したとき、**recommended・MP4・original**は原本MP4をChromeのダウンロード管理で個別保存します。録画全体をHarvestのメモリやZIPへ読み込まず直接ディスクへ保存するため、この経路にはHarvestの512 MiB・120秒のダウンロード上限を設けません。空き容量とブラウザー・配信元の制限は適用されます。保存直前に取得可否を再確認し、完了通知・形式・ファイルサイズを確認して成功とします。この直接保存では、通常のメディアBlobに行う本文の構造検査は実施しません。中止は現在のダウンロードだけに作用し、再試行では保存済みの録画を重複保存しません。同名ファイルはChromeが重複を避けます。MP3変換やほかのメディアと混在する選択には、従来のメモリ・時間・ZIP上限が適用されます。
 
