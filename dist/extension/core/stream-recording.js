@@ -49,6 +49,8 @@ export function streamDownloadUrl(value) {
     if (!params)
         return null;
     const download = new URL(`${prefix}/_layouts/15/download.aspx`, page.origin);
+    if (download.origin !== page.origin)
+        return null;
     const path = params.get("id");
     if (path) {
         // id is an already-decoded server-relative file path, not an arbitrary URL.
@@ -56,7 +58,16 @@ export function streamDownloadUrl(value) {
             return null;
         const file = new URL(page.origin);
         file.pathname = path.split("/").map(part => encodeURIComponent(part)).join("/");
-        if (file.origin !== page.origin || !file.pathname.startsWith((library ?? prefix) + "/") || !/\.mp4$/i.test(file.pathname))
+        let scope;
+        try {
+            // Match the spelling used for the decoded id, without turning an encoded
+            // slash into a path separator or decoding the selected filename twice.
+            scope = (library ?? prefix).split("/").map(part => encodeURIComponent(decodeURIComponent(part))).join("/");
+        }
+        catch {
+            return null;
+        }
+        if (file.origin !== page.origin || !file.pathname.startsWith(scope + "/") || !/\.mp4$/i.test(file.pathname))
             return null;
         download.searchParams.set("SourceUrl", file.href);
     }

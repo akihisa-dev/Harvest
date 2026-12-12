@@ -45,6 +45,20 @@ function chromeApi(t) {
   return {api, finish, starts, cancelled, listeners};
 }
 
+test('録画ライブラリーを要素単位で照合し、表記だけの違いと別のパスを区別する', () => {
+  for (const [encoded, library] of [['%e8%a8%98%e9%8c%b2', '記録'], ['A&B', 'A&B'], ['A%26B', 'A&B'], ['A%252FB', 'A%2FB']]) {
+    const page = new URL('https://contoso.sharepoint.com/sites/team/' + encoded + '/Forms/AllItems.aspx');
+    page.searchParams.set('id', '/sites/team/' + library + '/Recordings/50%20.MP4');
+    assert.ok(isStreamRecordingPage(page.href));
+    assert.equal(streamRecordingFilename({pageUrl: page.href}), '50%20.MP4');
+    page.searchParams.set('id', '/sites/team/' + library + '-other/file.mp4');
+    assert.equal(streamDownloadUrl(page.href), null);
+  }
+  const page = new URL('https://contoso.sharepoint.com/sites/team/A%2FB/Forms/AllItems.aspx');
+  page.searchParams.set('id', '/sites/team/A/B/file.mp4');
+  assert.equal(streamDownloadUrl(page.href), null);
+});
+
 test('一覧型の録画は同一ライブラリーの選択MP4だけを取得し、通常の一覧は録画と判定しない', () => {
   for (const prefix of ['', '/sites/team', '/teams/team/subsite', '/personal/user']) {
     const library = `${prefix}/Shared Documents`;
