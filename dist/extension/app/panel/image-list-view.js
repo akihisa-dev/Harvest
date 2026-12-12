@@ -82,14 +82,30 @@ export function createImageListView(options) {
         button.setAttribute("aria-pressed", String(shown));
     }
     function renderGroups() {
-        const groups = collection.groups;
-        groupsElement.hidden = Object.keys(groups).length === 0;
-        const entries = groupsElement.hidden ? [] : Object.entries(groups).sort((a, b) => a[1].priority - b[1].priority);
-        reconcileKeyedChildren(groupsElement, entries.map(([key]) => key), key => key, key => {
+        const entries = Object.entries(collection.groups).sort((a, b) => a[1].priority - b[1].priority);
+        setHidden(groupsElement, entries.length === 0);
+        const groups = entries.map(([key, group]) => {
+            let groupLabel = formatGroupLabel(group.label);
+            if (group.items.some(url => {
+                const kind = collection.itemForUrl(url)?.kind;
+                return kind === "gif" || kind === "video";
+            }))
+                groupLabel = groupLabel.replace(/(\d+)枚/, "$1件").replace(/ image(s?)\)/, " file$1)");
+            return { key, groupLabel };
+        });
+        // Visibility and selection do not move chips. A changed heading can resize a row.
+        const layoutChanged = groupsElement.children.length !== groups.length || groups.some(({ key, groupLabel }, index) => {
+            const chip = groupsElement.children[index];
+            return chip.dataset["motionKey"] !== key || chip.children[0].title !== groupLabel;
+        });
+        const busy = options.isBusy();
+        reconcileKeyedChildren(groupsElement, groups, group => group.key, ({ key }) => {
             const label = document.createElement("span");
             label.className = "group-label";
             const button = document.createElement("button");
             button.type = "button";
+            button.setAttribute("data-focus-kind", "group");
+            button.setAttribute("data-focus-key", key);
             button.addEventListener("click", () => {
                 requestFocus({ kind: "group", key });
                 if (visibleGroupKeys.has(key))
@@ -100,6 +116,8 @@ export function createImageListView(options) {
             });
             const checkbox = document.createElement("input");
             checkbox.type = "checkbox";
+            checkbox.setAttribute("data-focus-kind", "pdf-group");
+            checkbox.setAttribute("data-focus-key", key);
             checkbox.addEventListener("change", () => {
                 if (options.isBusy() || !collection.groups[key])
                     return;
@@ -114,32 +132,31 @@ export function createImageListView(options) {
             chip.className = "group-chip";
             chip.append(label, button, checkboxLabel);
             return chip;
-        }, (element, key) => {
-            const group = groups[key];
-            let groupLabel = formatGroupLabel(group?.label ?? "");
-            if (group?.items.some(url => {
-                const kind = collection.itemForUrl(url)?.kind;
-                return kind === "gif" || kind === "video";
-            }))
-                groupLabel = groupLabel.replace(/(\d+)枚/, "$1件").replace(/ image(s?)\)/, " file$1)");
-            element.children[0].title = groupLabel;
-            element.children[0].textContent = groupLabel.includes(" · ")
-                ? groupLabel.replace(/^(.+) · (.+) (\([^()]+\))$/, "$2\n$1\n$3")
-                : groupLabel.replace(/ (\([^()]+\))$/, "\n$1");
+        }, (element, { key, groupLabel }) => {
+            const label = element.children[0];
             const button = element.children[1];
-            renderEye(button, visibleGroupKeys.has(key), groupLabel);
-            button.disabled = options.isBusy();
-            button.setAttribute("data-focus-kind", "group");
-            button.setAttribute("data-focus-key", key);
             const checkbox = element.children[2].children[0];
+            const shown = visibleGroupKeys.has(key);
+            const labelChanged = button.dataset["shown"] === undefined || label.title !== groupLabel;
+            if (labelChanged) {
+                label.title = groupLabel;
+                setText(label, groupLabel.includes(" · ")
+                    ? groupLabel.replace(/^(.+) · (.+) (\([^()]+\))$/, "$2\n$1\n$3")
+                    : groupLabel.replace(/ (\([^()]+\))$/, "\n$1"));
+                setAttribute(checkbox, "aria-label", t("includeGroup", { label: groupLabel }));
+            }
+            if (labelChanged || button.dataset["shown"] !== String(shown))
+                renderEye(button, shown, groupLabel);
             const selection = collection.groupSelection(key);
-            checkbox.checked = selection.checked;
-            checkbox.indeterminate = selection.indeterminate;
-            checkbox.disabled = options.isBusy();
-            checkbox.setAttribute("data-focus-kind", "pdf-group");
-            checkbox.setAttribute("data-focus-key", key);
-            checkbox.setAttribute("aria-label", t("includeGroup", { label: groupLabel }));
-        });
+            if (checkbox.checked !== selection.checked)
+                checkbox.checked = selection.checked;
+            if (checkbox.indeterminate !== selection.indeterminate)
+                checkbox.indeterminate = selection.indeterminate;
+            if (checkbox.disabled !== busy)
+                checkbox.disabled = busy;
+            if (button.disabled !== busy)
+                button.disabled = busy;
+        }, { animateLayout: layoutChanged });
     }
     function toggleAllGroups() {
         if (options.isBusy() || allVisibilityButton.disabled)

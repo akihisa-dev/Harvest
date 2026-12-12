@@ -133,3 +133,71 @@ test("rescanning the same public page reconnects reused list and viewer previews
   }
   assert.deepEqual(errors,[]);
 });
+
+test("selection leaves unrelated group labels and geometry intact while rescans still animate changes", async t => {
+  const {url} = await serveExtension(t), browser = await launchBrowser(t);
+  const page = await browser.newPage({viewport: {width: 360, height: 800}, reducedMotion: "no-preference"});
+  await page.addInitScript(() => {
+    const tab = {id: 1, url: "https://source.example.test/gallery"};
+    window.urls = Array.from({length: 200}, (_, i) => "https://images.example.test/set-" + Math.floor(i / 2) + "/page-" + (i % 2) + ".jpg");
+    window.chrome = {
+      runtime: {onConnect: {addListener() {}}}, i18n: {getUILanguage: () => "ja"},
+      tabs: {query: async () => [tab], get: async () => tab, onRemoved: {addListener() {}, removeListener() {}}},
+      scripting: {executeScript: async () => [{result: {images: window.urls, url: tab.url, title: "Groups"}}]},
+    };
+  });
+  await page.route("https://images.example.test/**", route => route.fulfill({contentType: "image/png", body: png}));
+  await page.goto(url);
+  const scan = async () => {
+    await page.locator("#scan").click();
+    await page.waitForFunction(() => document.querySelector("#scan").dataset.scanning === "false");
+    await page.evaluate(() => Promise.allSettled(document.querySelector("#groups").getAnimations({subtree: true}).map(a => a.finished)));
+  };
+  await scan();
+  const changed = await page.evaluate(() => {
+    const groups = document.querySelector("#groups");
+    window.first = groups.firstElementChild;
+    const input = first.querySelector("input"), eye = first.querySelector("button");
+    const row = document.querySelector("#images > li");
+    const rect = Element.prototype.getBoundingClientRect, animate = Element.prototype.animate;
+    window.reads = 0;
+    window.motions = 0;
+    Element.prototype.getBoundingClientRect = function() {
+      if (this.classList.contains("group-chip")) window.reads++;
+      return rect.call(this);
+    };
+    Element.prototype.animate = function(...args) {
+      if (this.classList.contains("group-chip")) window.motions++;
+      return animate.apply(this, args);
+    };
+    const observer = new MutationObserver(() => {});
+    observer.observe(groups, {subtree: true, attributes: true, childList: true, characterData: true});
+    row.focus();
+    for (let i = 0; i < 5; i++) row.click();
+    const state = {groups: groups.children.length, writes: observer.takeRecords().length, reads: window.reads,
+      mixed: input.indeterminate, checked: input.checked, focused: document.activeElement === row};
+    observer.disconnect();
+    input.click();
+    state.selected = input.checked && !input.indeterminate && document.activeElement === input;
+    const before = eye.getAttribute("aria-label");
+    eye.click();
+    state.hidden = eye.getAttribute("aria-pressed") === "false" && document.activeElement === eye
+      && before !== eye.getAttribute("aria-label") && !document.querySelector("#images > li");
+    eye.click();
+    state.shown = eye.getAttribute("aria-pressed") === "true" && before === eye.getAttribute("aria-label");
+    window.urls.splice(2, 0, "https://images.example.test/set-0/page-2.jpg");
+    window.reads = 0;
+    return state;
+  });
+  assert.deepEqual(changed, {groups: 100, writes: 0, reads: 0, mixed: true, checked: false,
+    focused: true, selected: true, hidden: true, shown: true});
+  // A heading change can resize a chip even when the keys and order stay the same.
+  await page.addStyleTag({content: '.group-label[title*="3枚"] { min-height: 75px; width: 60px; }'});
+  await scan();
+  assert.equal(await page.evaluate(() => window.reads > 0 && window.motions > 0), true);
+  assert.match(await page.locator("#groups input").first().getAttribute("aria-label"), /3枚/);
+  assert.match(await page.locator("#groups button").first().getAttribute("aria-label"), /3枚/);
+  await page.evaluate(() => { window.urls.push(...window.urls.splice(0, 3)); window.motions = 0; });
+  await scan();
+  assert.equal(await page.evaluate(() => window.motions > 0 && window.first === document.querySelector("#groups").lastElementChild), true);
+});
