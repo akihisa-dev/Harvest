@@ -1,6 +1,22 @@
 import { MAX_MEDIA_BYTES } from "../../core/media-limits.js";
 import { IMAGE_TOO_LARGE_MESSAGE, invalidImage, MAX_IMAGE_BYTES } from "../contracts/image-data-contract.js";
 import { cancelResponse } from "./response-fetch.js";
+/** A complete-file request may receive a self-contained but partial media fragment. */
+export function rejectPartialExport(response) {
+    if (response.status !== 206)
+        return;
+    const range = /^bytes[ \t]+(\d+)-(\d+)\/(\d+|\*)$/i.exec(response.headers.get("content-range")?.trim() ?? "");
+    if (!range)
+        return;
+    const first = BigInt(range[1]), last = BigInt(range[2]);
+    const total = range[3] === "*" ? undefined : BigInt(range[3]);
+    // Inconsistent or missing metadata is not proof that any bytes are missing.
+    if (first > last || (total !== undefined && last >= total))
+        return;
+    if (first > 0n || (total !== undefined && last + 1n < total)) {
+        throw invalidImage("メディアのデータが不完全または破損しています。");
+    }
+}
 function contentLength(response) {
     const value = response.headers.get("content-length")?.trim();
     if (!value || !/^\d+$/.test(value))

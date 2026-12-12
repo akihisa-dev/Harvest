@@ -168,6 +168,8 @@ imgも結果確定前に接続中の要素の根拠を再収集し、src・srcse
 
 動画・originalの取得は [media-fetch.ts](media/media-fetch.ts)、その他の画像取得は [image-fetch.ts](media/image-fetch.ts) が担当します。[src/core/media-types.ts](../core/media-types.ts) とGIF構造・デコード検査で実データの種類を検証し、[mixed-export-controller.ts](panel/mixed-export-controller.ts) が全選択項目の出力を構成します。MP4とGIFは元データを保ち、WebMは[mp4-conversion.ts](media/mp4-conversion.ts)から専用Workerを起動して[mp4-codec.ts](workers/mp4-codec.ts)でH.264/AACのMP4へ変換します。
 
+通常の原本と変換用画像の全体を要求した際、HTTP 206のContent-Rangeが先頭または末尾の欠落を明示する応答は、断片だけで再生できても保存せず再試行に残します。HTTP 200、全範囲の206、範囲が非公開・不明・矛盾している応答は従来の形式・内容検査を行います。プレビュー、録画の先頭1バイトの照会、YouTubeの分割取得には適用しません。
+
 取得後のMIMEと内容を検査し、変換時に映像・音声が脱落する場合は失敗として扱います。変換は120秒・出力512 MiBとZIP残量の小さい方を上限にし、完了・失敗・中止でWorkerを終了します。
 
 原本・推奨保存でもWebPのRIFF長、画像チャンク、アニメーションの必須構造を検査します。静止画像とANMF内の画像に同じVP8/VP8L必須ヘッダー検査を適用し、最小長・識別情報・版を確認します。VP8ではキーフレーム・表示フラグと非ゼロ寸法も検査します。これは圧縮画素全体の復号保証ではありません。AVIFと同じ格納方式のHEIC・HEIFでは、画像管理情報と画像本体の格納範囲、ボックス境界を検査します。ヘッダーだけ、必須構造欠落、宣言範囲外の画像本体を成功にせず、失敗項目として再試行に残します。検査成功時は静止・動画像とも元バイト列を保持します。混在保存では全項目の準備が成功するまでZIPを出力せず、正常項目を保持して失敗分だけを取得し直します。BMP・TIFF・JXLは引き続き形式識別のみで、原本の完全性検査は行いません。

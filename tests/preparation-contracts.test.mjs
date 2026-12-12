@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {fetchImage} from "../dist/extension/app/media/image-fetch.js";
+import {fetchImage, fetchImageSource} from "../dist/extension/app/media/image-fetch.js";
 import {fetchOriginalMedia} from "../dist/extension/app/media/media-fetch.js";
 import {ImageDataError} from "../dist/extension/app/contracts/image-data-contract.js";
 import {prepareMixedExport} from "../dist/extension/app/media/mixed-export-preparation.js";
@@ -222,5 +222,37 @@ test("PDFは全取得が終わった後の最後の画像変換にも中断を�
     finishDecode?.();
     await execution?.catch(() => {});
     Object.assign(globalThis, previous);
+  }
+});
+
+test("保存用画像は一部だと明示された206だけを拒否し、プレビューと判定不能な応答を維持する", async t => {
+  const url = "https://example.test/image";
+  let status = 206, range, released = 0;
+  t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(png); },
+    pull(controller) { controller.close(); },
+    cancel() { released++; },
+  }, {highWaterMark: 0}), {status, headers: {
+    "content-type": "image/png",
+    ...(range ? {"content-range": range} : {}),
+  }}));
+  const n = png.length;
+  for (const save of [() => fetchOriginalMedia(url, "image"), () => fetchImageSource(url, {})]) {
+    status = 206;
+    for (range of ["bytes 0-" + (n - 1) + "/" + (n + 1), "Bytes 1-" + n + "/" + (n + 1), "bytes 1-" + n + "/*"]) {
+      const before = released;
+      await assert.rejects(save(), {kind: "invalid-image", message: /不完全/});
+      assert.equal(released, before + 1);
+      assert.equal((await fetchImage(url, {})).blob.size, n);
+    }
+    for (range of ["bytes 0-" + (n - 1) + "/" + n, "bytes 0-" + (n - 1) + "/*", undefined,
+      "bytes 10-5/20", "bytes 0-20/20", "bytes */100", "unknown"]) {
+      const result = await save();
+      assert.equal((result.blob ?? result).size, n);
+    }
+    status = 200;
+    range = "bytes 0-1/100";
+    const result = await save();
+    assert.equal((result.blob ?? result).size, n);
   }
 });

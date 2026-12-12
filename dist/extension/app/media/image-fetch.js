@@ -4,7 +4,7 @@ import { getImageDimensions } from "../../core/image-dimensions.js";
 import { checkCancelled, imageDimensionsError, invalidImage, ImageDataError } from "../contracts/image-data-contract.js";
 import { fetchResponse } from "./response-fetch.js";
 import { withDecodedImage } from "./decoded-image.js";
-import { readImageBytes } from "./image-response-bytes.js";
+import { readImageBytes, rejectPartialExport } from "./image-response-bytes.js";
 export { readImageBytes } from "./image-response-bytes.js";
 const DEFAULT_TIMEOUT_MS = 20_000;
 function responseError(status) {
@@ -38,7 +38,7 @@ export async function fetchImage(url, options) {
     const source = await fetchImageSource(url, options, false);
     return typeof source === "function" ? source(page => ({ kind: "original", page })) : source;
 }
-export async function fetchImageSource(url, options, inspectAnimation = true) {
+export async function fetchImageSource(url, options, forExport = true) {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const started = performance.now();
     let animationBytes;
@@ -47,6 +47,8 @@ export async function fetchImageSource(url, options, inspectAnimation = true) {
         if (contentType && !contentType.toLowerCase().startsWith("image/")) {
             throw invalidImage("画像データではありません。");
         }
+        if (forExport)
+            rejectPartialExport(response);
         // Keep the response bytes for direct embedding after structural and decoder validation.
         const bytes = await readImageBytes(response);
         const dimensions = getImageDimensions(bytes);
@@ -105,7 +107,7 @@ export async function fetchImageSource(url, options, inspectAnimation = true) {
         // Preserve other JPEGs so JPG export can validate and reuse their bytes.
         const originalJpeg = bytes.byteLength >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8 &&
             bytes[bytes.byteLength - 2] === 0xff && bytes[bytes.byteLength - 1] === 0xd9;
-        if (inspectAnimation && !isJpeg && !gifMime && response.body)
+        if (forExport && !isJpeg && !gifMime && response.body)
             animationBytes = bytes;
         return {
             kind: "bitmap",

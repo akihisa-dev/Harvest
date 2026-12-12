@@ -3,7 +3,7 @@ import {tmpdir} from "node:os";
 import {mediaFixturePage} from "./support/media-fixture-page.mjs";
 import {serveExtension, extensionRoot} from "./support/extension-files.mjs";
 import {launchBrowser} from "./support/browser.mjs";
-import {mp4Bytes, brokenMedia} from './media-fixtures.mjs';
+import {mp4Bytes, fragmentedMp4, brokenMedia} from './media-fixtures.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
@@ -14,6 +14,11 @@ const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA
 const mp4 = mp4Bytes;
 let webm;
 let repairBroken = false;
+// The first moof/mdat parses successfully even though the trailing index is absent.
+const badResponses = {...brokenMedia, 'mp4-partial': {
+  bytes: fragmentedMp4.subarray(0, fragmentedMp4.indexOf('mfra') - 4),
+  type: 'video/mp4', total: fragmentedMp4.length,
+}};
 
 test('動画と単体画像を直接保存し、複数画像はZIPへ保存する', async (t) => {
   const {server} = await serveExtension(t, {headers: {
@@ -60,10 +65,15 @@ test('動画と単体画像を直接保存し、複数画像はZIPへ保存す�
   await context.route('https://files.example.test/**', route => {
     const url = route.request().url();
     const isGif = url.endsWith('.gif') || url.includes('/gif-query?');
-    const broken = Object.entries(brokenMedia).find(([name]) => url.includes(`/broken-${name}.`))?.[1];
+    const broken = Object.entries(badResponses).find(([name]) => url.includes(`/broken-${name}.`))?.[1];
     const body = broken && !repairBroken ? broken.bytes : isGif ? gif : url.endsWith('.mp4') ? mp4 : url.endsWith('.webm') ? webm : png;
     const contentType = isGif ? 'image/gif' : url.endsWith('.mp4') ? 'video/mp4' : url.endsWith('.webm') ? 'video/webm' : 'image/png';
-    return route.fulfill({status: 200, contentType, body, headers: {'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-length', 'content-length': String(body.length)}});
+    const partial = broken?.total && !repairBroken && route.request().method() === 'GET';
+    return route.fulfill({status: partial ? 206 : 200, contentType, body, headers: {
+      'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-length,content-range',
+      'content-length': String(body.length),
+      ...(partial ? {'content-range': 'bytes 0-' + (body.length - 1) + '/' + broken.total} : {}),
+    }});
   });
   const page = await context.newPage();
   // Match Chrome's completion contract before the app releases its Blob URL.
@@ -244,7 +254,7 @@ test('動画と単体画像を直接保存し、複数画像はZIPへ保存す�
   assert.deepEqual(gifs[0].data, gif);
   let downloads = 0;
   page.on('download', () => downloads++);
-  for (const [name, {type}] of Object.entries(brokenMedia)) {
+  for (const [name, {type}] of Object.entries(badResponses)) {
     repairBroken = false;
     const format = type === 'image/gif' ? 'gif' : 'mp4';
     const good = format === 'gif' ? animation : movie;

@@ -4,7 +4,7 @@ import {hasCompleteGif, hasCompleteMp4Boxes} from "../../core/original-media-str
 import {indexMediaRanges} from "../../core/iso-media-ranges.js";
 import {inspectJpegStructure} from "../../core/jpeg.js";
 import {hasCompletePng} from "../../core/original-image-structure.js";
-import {readImageBytes, readMediaBytes} from "./image-response-bytes.js";
+import {readImageBytes, readMediaBytes, rejectPartialExport} from "./image-response-bytes.js";
 import {validateWebm} from "./webm-validation.js";
 import {inspectWebpAnimation} from "../../core/webp-animation.js";
 import {validateIsoImage} from "./iso-image-validation.js";
@@ -26,6 +26,7 @@ export async function readValidatedOriginal(
     throw invalidImage("メディアの形式を確認できませんでした。");
   }
 
+  rejectPartialExport(response);
   const read = kind === "video" ? readMediaBytes : readImageBytes;
   const bytes = await read(response, undefined, onProgress);
   checkCancelled(signal);
