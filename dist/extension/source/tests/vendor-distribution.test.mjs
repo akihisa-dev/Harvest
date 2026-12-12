@@ -101,7 +101,8 @@ test("Git管理外の同梱ソースと固定依存からZIPを再作成し、�
   assert.deepEqual(await productFiles(actual), files);
   assert.deepEqual(await productFiles(unpacked), files);
   for (const file of files) {
-    assert.deepEqual(await readFile(join(actual, file)), await readFile(join(expected, file)), file);
-    assert.deepEqual(await readFile(join(unpacked, file)), await readFile(join(expected, file)), file);
+    const original = await readFile(join(expected, file));
+    assert.deepEqual(await readFile(join(actual, file)), original, file);
+    assert.deepEqual(await readFile(join(unpacked, file)), original, file);
   }
 });
