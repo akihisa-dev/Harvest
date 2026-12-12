@@ -31,9 +31,15 @@ export function createViewerController(options) {
     function updateTransform() {
         elements.image.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
         elements.zoomReset.textContent = `${Math.round(zoom * 100)}%`;
+        const focused = document.activeElement;
         elements.zoomOut.disabled = zoom <= 1;
         elements.zoomIn.disabled = zoom >= 8;
         elements.zoomReset.disabled = zoom === 1;
+        if (open && currentUrl && ((focused === elements.zoomOut && elements.zoomOut.disabled)
+            || (focused === elements.zoomIn && elements.zoomIn.disabled)
+            || (focused === elements.zoomReset && elements.zoomReset.disabled))) {
+            elements.stage.focus({ preventScroll: true });
+        }
         elements.stage.dataset["pannable"] = String(zoom > 1);
     }
     function stopPan() {

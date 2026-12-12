@@ -31,6 +31,7 @@ test("拡大画像をキーボードで各端まで移動でき、入力と別�
     await page.locator("#viewer-zoom-in").focus();
     for (let i = 0; i < 12; i++) await page.keyboard.press("Enter");
     assert.equal((await transform()).zoom, 8);
+    assert.equal(await stage.evaluate(el => el === document.activeElement), true, "上限では画像に移動する");
     await stage.focus();
     assert.equal(await stage.evaluate(el => getComputedStyle(el).outlineStyle), "solid");
     for (const [key, axis, sign] of [["ArrowRight", "x", -1], ["ArrowLeft", "x", 1], ["ArrowDown", "y", -1], ["ArrowUp", "y", 1]]) {
@@ -53,9 +54,19 @@ test("拡大画像をキーボードで各端まで移動でき、入力と別�
     await page.keyboard.press("Enter");
     assert.deepEqual(await transform(), {x: 0, y: 0, zoom: 1}, "ページ変更で倍率と位置を初期化する");
     await page.locator("#viewer-zoom-in").focus(); await page.keyboard.press("Enter");
+    const focused = () => page.evaluate(() => document.activeElement.id);
+    assert.equal(await focused(), "viewer-zoom-in", "途中倍率では引き続き拡大できる");
     await stage.focus(); await page.keyboard.press("ArrowLeft");
     await page.locator("#viewer-zoom-reset").focus(); await page.keyboard.press("Enter");
     assert.deepEqual(await transform(), {x: 0, y: 0, zoom: 1});
-    await page.locator("#viewer-previous").focus(); await page.keyboard.press("Enter");
+    assert.equal(await focused(), "viewer-stage", "リセット後も画像を操作できる");
+    await page.locator("#viewer-zoom-in").press("Enter");
+    await page.locator("#viewer-zoom-out").press("Space");
+    assert.equal(await focused(), "viewer-stage", "下限では画像に移動する");
+    await page.locator("#viewer-zoom-in").press("Enter");
+    await page.locator("#viewer-previous").focus();
+    await page.locator("#viewer-zoom-reset").evaluate(button => button.click());
+    assert.equal(await focused(), "viewer-previous", "他の操作位置は変更しない");
+    await page.keyboard.press("Enter");
   }
 });
