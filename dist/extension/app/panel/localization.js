@@ -29,7 +29,7 @@ const english = {
     errorYoutubeEndpoint: "Could not verify the YouTube media server.",
     errorYoutubeData: "The YouTube streaming data is incomplete or unsupported.",
     errorYoutubeSegments: "The YouTube video segments are incomplete or unsupported.",
-    errorYoutubeLimit: "The YouTube video exceeds the 64 MiB file size limit.",
+    errorYoutubeLimit: "The YouTube media exceeds the file size limit.",
     errorYoutubeWait: "YouTube streaming requires a longer wait. Try saving again.",
     errorYoutubeStream: "YouTube streaming could not continue.",
     errorYoutubeQuality: "YouTube returned a different video format than requested.",

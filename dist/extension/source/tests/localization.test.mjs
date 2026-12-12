@@ -266,6 +266,9 @@ for (const [language, expected] of [["ja", "ja"], ["ja-JP", "ja"], ["JA-jp", "ja
         ["ZIPのCRC確認に失敗しました。", "errorZipCreate"],
         ["YouTubeの保存準備が続いています。少し待ってからもう一度保存してください。", "errorYoutubeBusy"],
       ]) assert.equal(localizeErrorMessage(message, "errorFileSave", true), t(key));
+      const youtubeLimit = "YouTube動画が保存容量の上限を超えています。";
+      assert.equal(localizeErrorMessage(youtubeLimit, "errorFileSave", true),
+        expected === "ja" ? youtubeLimit : "The YouTube media exceeds the file size limit.");
       assert.equal(localizeErrorMessage("Unknown native error", "errorFileSave", true), t("errorFileSave"));
       for (const count of [0, 1, 2]) {
         const hint = t("mediaExcludedHint", {format: "MP4", count, plural: formatPlural(count)});
