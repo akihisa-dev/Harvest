@@ -5,7 +5,7 @@
  * every helper inside the function so Chrome can serialize and run it without
  * resolving an import or a module-level variable in the extension context.
  */
-export async function scanDocument(targetPostId, framesOnly = false) {
+export async function scanDocument(targetPostId, framesOnly = false, xScope) {
     // An all-frame pass supplements a separately retained top-level result.
     if (framesOnly && window === window.top)
         return { url: location.href, title: document.title, images: [] };
@@ -83,6 +83,16 @@ export async function scanDocument(targetPostId, framesOnly = false) {
     };
     if (targetPostId && ![...document.querySelectorAll('article[data-testid="tweet"], dialog, [role="dialog"]')].some(inTargetPost)) {
         throw new Error("Xの投稿を読み取れませんでした。");
+    }
+    // Only scoped X scans replace all generic candidates. Check the live document,
+    // retaining the requested post scope across URL redirects and the checks above.
+    if (!framesOnly && xScope && /^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\//i.test(sourceUrl)) {
+        const path = new URL(sourceUrl).pathname;
+        if (/^\/i\/(?:history|bookmarks)(?:\/|$)/i.test(path) || xScope === "post"
+            || (xScope === "auto" && /\/status\/\d+(?:\/|$)/i.test(path))) {
+            checkDeadline();
+            return { url: sourceUrl, title: document.title, images: [] };
+        }
     }
     // One record owns a URL's evidence. The element index points to those same
     // evidence objects so replacement and removal update both output views together.

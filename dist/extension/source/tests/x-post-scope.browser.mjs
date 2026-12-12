@@ -162,3 +162,37 @@ test("Xの対象投稿IDを待機・DOM・再生情報の全経路で照合し�
   assert.equal(quoteVideoOnly.state.status, "timeout", "引用内の動画で対象動画の準備完了にしない");
   assert.equal(quoteVideoOnly.scan.media.some(item => item.kind === "video"), false);
 });
+
+test("X専用取得では汎用走査を省き、投稿照合・最新のタイトルと通常一覧の候補を保つ", async t => {
+  const browser = await launchBrowser(t);
+  const page = await browser.newPage();
+  await page.route("https://x.com/**", route => route.fulfill({contentType: "text/html", body:
+    "<!doctype html><title>old</title>" + post("123", '<img src="/image.jpg">')}));
+  await page.goto("https://x.com/user/status/123");
+  const result = await page.evaluate(async source => {
+    const moduleUrl = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
+    const {scanDocument} = await import(moduleUrl);
+    URL.revokeObjectURL(moduleUrl);
+    const original = window.getComputedStyle;
+    let reads = 0;
+    window.getComputedStyle = (...args) => { reads++; return original(...args); };
+    const first = await scanDocument("", false, "auto");
+    document.title = "new";
+    const post = await scanDocument("123", false, "post");
+    let missing = false;
+    try { await scanDocument("456", false, "post"); } catch { missing = true; }
+    history.pushState({}, "", "/i/bookmarks");
+    const bookmarks = await scanDocument("", false, "auto");
+    const scopedReads = reads;
+    history.pushState({}, "", "/home?q=/status/123");
+    const home = await scanDocument("", false, "auto");
+    return {first, post, missing, bookmarks, scopedReads, home, reads};
+  }, modules["page-scan"]);
+  assert.deepEqual(result.first.images, []);
+  assert.equal(result.post.title, "new");
+  assert.equal(result.missing, true);
+  assert.deepEqual(result.bookmarks.images, []);
+  assert.equal(result.scopedReads, 0);
+  assert.ok(result.reads > 0);
+  assert.ok(result.home.images.includes("https://x.com/image.jpg"));
+});

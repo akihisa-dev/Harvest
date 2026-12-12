@@ -14,7 +14,9 @@ export function scanTab(tabId: number, signal?: AbortSignal, requestedUrl?: stri
 async function readTab(source: "current" | "temporary", tabId: number, signal?: AbortSignal,
   requestedUrl?: string, options: ScanOptions = {}): Promise<PageScan> {
   const session = new PageReadSession(tabId, signal);
-  let result = await session.scanInitialPage(source === "current" ? requestedUrl : undefined);
+  const requestedX = requestedUrl ? xPageTarget(requestedUrl) : undefined;
+  let result = await session.scanInitialPage(source === "current" ? requestedUrl : undefined,
+    requestedX ? requestedX.postId ? "post" : "general" : "auto");
   const youtube = youtubeVideoId(result.url);
   if (youtube) {
     const scan = await scanYoutube(youtube, signal);

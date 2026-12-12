@@ -364,7 +364,7 @@ test("X動画ページは投稿の読み込みを待って再解析し、MAINで
   assert.deepEqual(result.media, [{url: "https://video.twimg.com/example.mp4", kind: "video"}, {url: "https://pbs.twimg.com/media/photo?format=jpg&name=orig", kind: "image"}]);
   assert.deepEqual(calls.map(call => call.name), ["scanDocument", "waitForXPage", "scanDocument", "scanXMedia"]);
   assert.deepEqual(calls[1].args, [true, 10_000, "123"]);
-  assert.deepEqual(calls[2].args, ["123"]);
+  assert.deepEqual(calls[2].args, ["123", false, "post"]);
   assert.deepEqual(calls[3].args, ["123"]);
   assert.equal(calls[3].world, "MAIN");
 });
@@ -469,7 +469,7 @@ for (const stage of ["waitForXPage", "scanPost", "scanXMedia"]) {
     const state = fixture(t, {get: async () => ({url})});
     const calls = [];
     chrome.scripting.executeScript = async ({func, args}) => {
-      const name = func.name === "scanDocument" && args?.length ? "scanPost" : func.name;
+      const name = func.name === "scanDocument" && args?.[0] ? "scanPost" : func.name;
       calls.push(name);
       const result = name === "waitForXPage" ? {status: "ready"}
         : name === "scanXMedia" ? mediaSnapshot(url) : {url, title: "post", images: []};
@@ -522,7 +522,7 @@ test("各注入段階の失敗理由を保ち、初回の読み取り失敗で�
     ["scanXMedia", "Xの動画情報を読み取れませんでした。"],
   ]) {
     chrome.scripting.executeScript = async ({func, args}) => {
-      const name = func.name === "scanDocument" && args?.length ? "scanPost" : func.name;
+      const name = func.name === "scanDocument" && args?.[0] ? "scanPost" : func.name;
       if (name === stage) throw new Error("Chrome rejected the injection");
       return [{result: name === "waitForXPage" ? {status: "ready"} : {url, title: "post", images: []}}];
     };

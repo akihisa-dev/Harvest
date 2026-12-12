@@ -8,7 +8,8 @@ export function scanTab(tabId, signal, requestedUrl, options = {}) {
 }
 async function readTab(source, tabId, signal, requestedUrl, options = {}) {
     const session = new PageReadSession(tabId, signal);
-    let result = await session.scanInitialPage(source === "current" ? requestedUrl : undefined);
+    const requestedX = requestedUrl ? xPageTarget(requestedUrl) : undefined;
+    let result = await session.scanInitialPage(source === "current" ? requestedUrl : undefined, requestedX ? requestedX.postId ? "post" : "general" : "auto");
     const youtube = youtubeVideoId(result.url);
     if (youtube) {
         const scan = await scanYoutube(youtube, signal);

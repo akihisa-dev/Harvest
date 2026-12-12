@@ -7,7 +7,7 @@ import type {PageScan} from "../contracts/page-contracts.js";
  * every helper inside the function so Chrome can serialize and run it without
  * resolving an import or a module-level variable in the extension context.
  */
-export async function scanDocument(targetPostId?: string, framesOnly = false): Promise<PageScan> {
+export async function scanDocument(targetPostId?: string, framesOnly = false, xScope?: "auto" | "post" | "general"): Promise<PageScan> {
   // An all-frame pass supplements a separately retained top-level result.
   if (framesOnly && window === window.top) return {url: location.href, title: document.title, images: []};
   // YouTube has a dedicated reader. Walking its live DOM/shadow trees here can
@@ -71,6 +71,16 @@ export async function scanDocument(targetPostId?: string, framesOnly = false): P
   };
   if (targetPostId && ![...document.querySelectorAll('article[data-testid="tweet"], dialog, [role="dialog"]')].some(inTargetPost)) {
     throw new Error("Xの投稿を読み取れませんでした。");
+  }
+  // Only scoped X scans replace all generic candidates. Check the live document,
+  // retaining the requested post scope across URL redirects and the checks above.
+  if (!framesOnly && xScope && /^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\//i.test(sourceUrl)) {
+    const path = new URL(sourceUrl).pathname;
+    if (/^\/i\/(?:history|bookmarks)(?:\/|$)/i.test(path) || xScope === "post"
+      || (xScope === "auto" && /\/status\/\d+(?:\/|$)/i.test(path))) {
+      checkDeadline();
+      return {url: sourceUrl, title: document.title, images: []};
+    }
   }
   // Candidate evidence and output order.
   type MediaKind = "image" | "gif" | "video";

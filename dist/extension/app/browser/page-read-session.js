@@ -91,9 +91,9 @@ export class PageReadSession {
             return undefined;
         }, this.signal);
     }
-    async scanInitialPage(expectedUrl) {
+    async scanInitialPage(expectedUrl, xScope = "auto") {
         const page = await this.read({
-            func: scanDocument,
+            func: scanDocument, args: ["", false, xScope],
             watchRemoval: true,
             failureMessage: "このページを読み取れませんでした。Chromeで開けるWebページを指定してください。",
             accept: (result, documentId) => {
@@ -196,7 +196,7 @@ export class PageReadSession {
     }
     scanPost(targetPostId) {
         return this.read({
-            func: scanDocument, args: targetPostId ? [targetPostId] : [],
+            func: scanDocument, args: [targetPostId ?? "", false, "post"],
             failureMessage: "Xの投稿を読み取れませんでした。",
             accept: result => {
                 if (!isPageScan(result))

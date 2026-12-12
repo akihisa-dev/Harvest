@@ -95,9 +95,9 @@ export class PageReadSession {
     }, this.signal);
   }
 
-  async scanInitialPage(expectedUrl?: string): Promise<PageScan> {
+  async scanInitialPage(expectedUrl?: string, xScope: "auto" | "post" | "general" = "auto"): Promise<PageScan> {
     const page = await this.read({
-      func: scanDocument,
+      func: scanDocument, args: ["", false, xScope],
       watchRemoval: true,
       failureMessage: "このページを読み取れませんでした。Chromeで開けるWebページを指定してください。",
       accept: (result, documentId) => {
@@ -189,7 +189,7 @@ export class PageReadSession {
 
   scanPost(targetPostId?: string): Promise<PageScan> {
     return this.read({
-      func: scanDocument, args: targetPostId ? [targetPostId] : [],
+      func: scanDocument, args: [targetPostId ?? "", false, "post"],
       failureMessage: "Xの投稿を読み取れませんでした。",
       accept: result => {
         if (!isPageScan(result)) throw new Error("Xの投稿を読み取れませんでした。");

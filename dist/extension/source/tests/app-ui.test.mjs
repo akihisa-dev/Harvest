@@ -329,7 +329,7 @@ test("画像操作と失敗画像の再試行で選択順序とPDFの完全性�
     },
     scripting: {
       executeScript: async (injection) => {
-        if (injection.args) {
+        if (injection.func.name === "captureCollectionLinks") {
           port.name = injection.args[0];
           connected(port);
           return [{result: undefined}];
