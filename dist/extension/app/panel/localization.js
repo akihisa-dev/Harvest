@@ -6,6 +6,7 @@
 const english = {
     errorStreamAccess: "The recording format or size does not match the download information.",
     errorStreamNetwork: "Could not connect to the recording endpoint. The connection or redirect check failed.",
+    checkDownload: "Status unavailable. Check Downloads in Chrome.",
     errorStreamLogin: "The recording endpoint requires sign-in (HTTP 401).",
     errorStreamRejected: "The recording download endpoint rejected the request (HTTP 403).",
     errorStreamMissing: "The recording endpoint was not found (HTTP 404).",
@@ -253,6 +254,7 @@ const english = {
 const japanese = {
     errorStreamAccess: "録画の形式または容量が取得情報と一致しません。",
     errorStreamNetwork: "録画の取得先に接続できませんでした。通信または転送先の確認に失敗しました。",
+    checkDownload: "転送状況をChromeのダウンロード画面で確認してください。",
     errorStreamLogin: "録画の取得先でログインが必要です（HTTP 401）。",
     errorStreamRejected: "保存用の取得先がリクエストを拒否しました（HTTP 403）。",
     errorStreamMissing: "録画の取得先が見つかりません（HTTP 404）。",

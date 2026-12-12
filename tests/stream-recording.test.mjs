@@ -340,6 +340,11 @@ for(const outcome of ['abort','interrupted','poll-error','late'])test(`転送進
  });
  const work=downloadManagedRecording({pageUrl},'meeting.mp4',controller.signal,value=>fractions.push(value));const rejected=assert.rejects(work);await tick();
  if(outcome==='late'||outcome==='poll-error')await clock.step();
+ if(outcome==='poll-error'){
+  assert.equal(fake.listeners.size,1);
+  assert.equal(clock.timers.size,1);
+  fake.finish(1,'interrupted',{error:'NETWORK_FAILED'});
+ }
  if(outcome==='abort'||outcome==='late')controller.abort();
  if(outcome==='interrupted')fake.finish(1,'interrupted',{error:'NETWORK_FAILED'});
  await rejected;const before=fractions.length;if(release){release();await tick();}
@@ -361,3 +366,47 @@ test('複数録画の転送と保存済み件数を合算し、中止後は未�
  received.set(3,bytes);await clock.step();assert.equal(updates.at(-1),'99%');assert.equal(completed,0);
  fake.finish(3,'complete');await work;assert.equal(completed,1);assert.equal(clock.timers.size,0);assert.ok(updates.every(value=>parseInt(value)<100));
 });
+
+for (const phase of ['initial', 'progress', 'missing', 'verify']) {
+  test(`照会の失敗後も同じ録画だけを監視し直し、検証して完了する: ${phase}`, async t => {
+    head(t);
+    const fake = chromeApi(t), clock = progressClock(t), status = [], queries = [];
+    const selected = [{url, sourcePage: pageUrl, selected: true, kind: 'video', stream: {pageUrl, bytes}}];
+    const search = fake.api.downloads.search;
+    let completed = 0;
+    t.mock.method(fake.api.downloads, 'search', async query => {
+      queries.push(query);
+      if (queries.length === (phase === 'initial' ? 1 : 2)) {
+        if (phase === 'missing') return [];
+        throw Error('temporary lookup failure');
+      }
+      return search(query);
+    });
+    const controller = createMixedExportController({
+      getSelectedItems: () => selected, getZipFilename: () => 'meeting.zip', getPdfFilename: () => 'meeting.pdf',
+      isBusy: () => false, isDisposed: () => false, onBusyChange() {}, onCloseViewer() {}, onClearSourceUrl() {},
+      onCompleted() { completed++; }, onStatus(message, state) { status.push([message, state]); }, onScrollToFailures() {},
+    });
+    const settings = {imageFormat: 'original', videoFormat: 'original', includeSourcePage: false};
+    const work = controller.export(settings);
+    await tick();
+    if (phase === 'progress' || phase === 'missing') await clock.step();
+    assert.equal(controller.isRunning, true);
+    if (phase !== 'verify') {
+      assert.equal(status.at(-1)[1], 'info');
+      assert.match(status.at(-1)[0], /Chrome/);
+      await controller.export(settings);
+      await clock.step();
+      assert.equal(status.at(-1)[1], 'busy');
+    }
+    assert.equal(fake.listeners.size, 1);
+    assert.equal(fake.starts.length, 1);
+    assert.deepEqual(fake.cancelled, []);
+    fake.finish(1, 'complete');
+    await work;
+    assert.equal(completed, 1);
+    assert.equal(fake.listeners.size + clock.timers.size, 0);
+    assert.ok(queries.every(query => query.id === 1));
+    assert.ok(queries.length >= 3);
+  });
+}

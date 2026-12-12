@@ -101,7 +101,12 @@ export function createMixedExportController(options) {
                                 const filename = individualFilename(options.getZipFilename(), indexedExportFilename(index, work.selected.length, "mp4"), work.selected.length);
                                 work.savingStarted = true;
                                 reportDownload(0);
-                                await downloadManagedRecording(item.stream, filename, run.signal, reportDownload);
+                                await downloadManagedRecording(item.stream, filename, run.signal, reportDownload, available => {
+                                    if (available)
+                                        reportDownload(0);
+                                    else
+                                        run.reportStatus(t("checkDownload"), "info");
+                                });
                                 work.saved.add(item);
                                 reportDownload(0);
                             }

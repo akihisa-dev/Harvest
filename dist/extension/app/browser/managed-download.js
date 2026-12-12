@@ -11,19 +11,20 @@ export async function downloadManagedBlob(blob, filename, signal) {
     }
 }
 /** Chrome streams the authorized original to disk; no Blob or file-size/time ceiling. */
-export async function downloadManagedRecording(recording, filename, signal, onProgress) {
+export async function downloadManagedRecording(recording, filename, signal, onProgress, onAvailability) {
     const current = await inspectStreamRecording(recording.pageUrl, signal);
     const url = streamDownloadUrl(current.pageUrl);
     await downloadManagedUrl(url, filename, signal, async (id) => {
-        const [item] = await chrome.downloads.search({ id });
+        // A single failed lookup must not invalidate a completed transfer.
+        const [item] = await chrome.downloads.search({ id }).catch(() => chrome.downloads.search({ id }));
         // An expired login can return a successful HTML download. Never call that a saved recording.
         if (!item || !["video/mp4", "application/octet-stream"].includes(item.mime?.toLowerCase() ?? "")
             || !(item.fileSize && item.fileSize > 0) || (current.bytes !== undefined && current.bytes !== item.fileSize))
             throw new Error(streamAccessError);
-    }, onProgress, current.bytes);
+    }, onProgress, current.bytes, onAvailability);
 }
 /** Tracks only the ID returned by this save; never queries the user's download history. */
-async function downloadManagedUrl(url, filename, signal, verify, onProgress, expectedBytes) {
+async function downloadManagedUrl(url, filename, signal, verify, onProgress, expectedBytes, onAvailability) {
     signal.throwIfAborted();
     let id;
     let finished = false;
@@ -54,17 +55,21 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
         if (id !== undefined && delta.id === id)
             update(delta.state?.current, delta.error?.current);
     };
+    let unavailable = false;
     const inspect = async () => {
         if (id === undefined || finished || signal.aborted)
             return;
-        const [item] = await chrome.downloads.search({ id });
-        // A pending query must never publish progress after cancellation/completion.
+        const [item] = await chrome.downloads.search({ id }).catch(() => []);
+        // A failed status read says nothing about the transfer. Keep ownership and
+        // the event listener while retrying the same ID, never the download itself.
         if (finished || signal.aborted)
             return;
-        if (!item) {
-            fail(new Error("Download unavailable"));
-            return;
+        if (unavailable !== !item) {
+            unavailable = !item;
+            onAvailability?.(!unavailable);
         }
+        if (!item)
+            return;
         update(item.state, item.error);
         const total = item.totalBytes !== undefined && Number.isFinite(item.totalBytes) && item.totalBytes > 0 ? item.totalBytes : expectedBytes;
         if (!finished && total !== undefined && total > 0 && item.bytesReceived !== undefined && Number.isFinite(item.bytesReceived) && item.bytesReceived >= 0) {
@@ -72,7 +77,7 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
         }
     };
     const scheduleProgress = () => {
-        if (!onProgress || finished || signal.aborted)
+        if ((!onProgress && !unavailable) || finished || signal.aborted)
             return;
         progressTimer = setTimeout(() => {
             progressTimer = undefined;
