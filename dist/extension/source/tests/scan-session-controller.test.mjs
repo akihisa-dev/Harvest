@@ -312,6 +312,11 @@ for (const stage of ["current", "youtube", "create", "remove"]) {
       assert.equal(f.controller.isRunning, false);
       assert.deepEqual(f.busy, [true, false]);
       if (stage !== "remove" || end === "stop") assert.equal(f.collection.items, previous);
+      if (end === "stop") {
+        assert.equal(f.controller.state, "results");
+        assert.equal(f.statuses.at(-1)[1], "info");
+        assert.equal(f.statuses.at(-1)[0], "ページの解析を終了しました。 前の収集結果を保持しています。");
+      }
       f.enteredUrl = "";
       f.query = async () => [{id: 7, url: f.source}];
       await f.controller.start();
@@ -347,4 +352,28 @@ test("現在タブの照会直後に移動したら旧結果を保持し、ハ�
   await f.controller.start();
   assert.equal(f.results.length, 1);
   assert.deepEqual(f.collection.items.map(item => item.url), [f.nextImage]);
+});
+
+test("初回の一時タブ解放中に停止したら初期表示と通知を復帰し、次の解析を受け付ける", async t => {
+  const f = setup(t);
+  f.enteredUrl = f.source;
+  const cleanup = Promise.withResolvers();
+  const closing = Promise.withResolvers();
+  chrome.windows = {create: async () => ({id: 17, tabs: [{id: 8}]})};
+  chrome.tabs.onUpdated = {addListener() {}, removeListener() {}};
+  chrome.tabs.get = async () => ({url: f.source, status: "complete"});
+  chrome.tabs.remove = () => { closing.resolve(); return cleanup.promise; };
+  const work = f.controller.start();
+  await closing.promise;
+  f.controller.stop();
+  cleanup.resolve();
+  await work;
+  assert.equal(f.controller.state, "initial");
+  assert.equal(f.controller.isRunning, false);
+  assert.equal(f.statuses.at(-1)[1], "info");
+  assert.deepEqual(f.results, []);
+  f.enteredUrl = "";
+  await f.controller.start();
+  assert.equal(f.controller.state, "results");
+  assert.equal(f.results.length, 1);
 });

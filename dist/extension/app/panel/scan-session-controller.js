@@ -83,15 +83,8 @@ export function createScanSessionController(options) {
             options.onStatus(result.xDiagnostics?.bookmarkStopped ? t("scanBookmarksStopped") : result.xDiagnostics?.bookmarkIncomplete ? t("scanBookmarksIncomplete") : result.xDiagnostics?.bookmarkCaptureMissing ? t("scanXBookmarksReload") : partial ? t("scanXPartial") : options.collection.items.length ? "" : t("scanEmpty"), "info");
         }
         catch (error) {
-            if (options.isDisposed() || activeController !== controller)
+            if (options.isDisposed() || activeController !== controller || controller.signal.aborted)
                 return;
-            if (controller.signal.aborted) {
-                if (stopRequested) {
-                    state = options.collection.items.length ? "results" : "initial";
-                    options.onStatus(t("errorScanCancelled") + (options.collection.items.length ? t("previousResults") : ""), "info");
-                }
-                return;
-            }
             state = options.collection.items.length ? "results" : "error";
             const reason = error instanceof Error
                 ? localizeErrorMessage(error.message, "errorPageRead", true)
@@ -100,6 +93,11 @@ export function createScanSessionController(options) {
         }
         finally {
             if (activeController === controller) {
+                // A stop can coincide with successful completion of the last browser operation.
+                if (!options.isDisposed() && state === "scanning" && controller.signal.aborted && stopRequested) {
+                    state = options.collection.items.length ? "results" : "initial";
+                    options.onStatus(t("errorScanCancelled") + (options.collection.items.length ? t("previousResults") : ""), "info");
+                }
                 activeController = null;
                 bookmarkScan = null;
                 if (!options.isDisposed())
