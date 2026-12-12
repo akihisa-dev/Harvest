@@ -248,3 +248,15 @@ test("形式ヒントは辞書自身の別名だけを受理し、継承名を�
   assert.deepEqual(mediaFormat("https://example.test/a.JPEG"), {extension: "JPG"});
   assert.deepEqual(mediaFormat("data:image/constructor;base64,AAAA"), {extension: "不明"});
 });
+
+test("URLの縦棒をグループ境界と取り違えず本文と解像度を保つ", () => {
+  for (const bar of ["|", "%7C"]) {
+    const gallery = ["001", "002"].map(id => "https://example.test/gallery/" + id + ".png");
+    const pages = ["001", "002"].map(id => "https://example.test/foo" + bar + "bar/pages/" + id + "_800x600.png");
+    const groups = groupImages([...gallery, ...pages]);
+    const body = groups[defaultDisplayedImageGroup(groups)];
+    assert.deepEqual(body.items, pages);
+    assert.equal(body.isMangaBody, true);
+    assert.match(body.label, /シリーズ.*800x600/);
+  }
+});

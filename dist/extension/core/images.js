@@ -129,8 +129,7 @@ export function groupImages(images) {
             const queryParts = [...url.searchParams.entries()]
                 .map(([name, value]) => [name, /^\d+$/.test(value) ? null : value]);
             queryParts.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-            const querySignature = queryParts.length ? `|${JSON.stringify(queryParts)}` : "";
-            const key = `${url.origin}${parentPath}|${prefix}|${resolution}${querySignature}`;
+            const key = JSON.stringify([url.origin + parentPath, prefix, resolution, queryParts]);
             const items = seriesByKey.get(key) ?? [];
             items.push(image);
             seriesByKey.set(key, items);
@@ -152,7 +151,7 @@ export function groupImages(images) {
             others.push(...items);
             continue;
         }
-        const [pathPart = "", prefixPart = "numeric", resolution = ""] = key.split("|");
+        const [pathPart, prefixPart, resolution] = key === "unknown" ? ["unknown", "numeric", ""] : JSON.parse(key);
         const lowerPath = pathPart.toLowerCase();
         const isMangaBody = lowerPath.includes("/fanzine") || lowerPath.includes("/pages") ||
             lowerPath.includes("/storage") || lowerPath.includes("/viewer") || items.length >= 10;
