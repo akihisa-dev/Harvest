@@ -35,7 +35,7 @@ const imageFetchErrors = {
 };
 export async function fetchImage(url, options) {
     const source = await fetchImageSource(url, options);
-    return typeof source === "function" ? source() : source;
+    return typeof source === "function" ? source(page => ({ kind: "original", page })) : source;
 }
 export async function fetchImageSource(url, options) {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -64,14 +64,15 @@ export async function fetchImageSource(url, options) {
             // Share the active deadline with the request. Waiting behind earlier
             // conversions does not consume the remaining validation budget.
             const remaining = timeoutMs - (performance.now() - started);
-            return async () => {
+            return async (consume) => {
                 checkCancelled(sourceSignal);
                 if (remaining <= 0)
                     throw imageFetchErrors.timeout();
                 const deadline = new AbortController();
                 const timer = setTimeout(() => deadline.abort(), remaining);
                 try {
-                    await withDecodedImage(new Blob([bytes.buffer], { type: "image/jpeg" }), {
+                    const blob = new Blob([bytes.buffer], { type: "image/jpeg" });
+                    return await withDecodedImage(blob, {
                         signal: sourceSignal ? AbortSignal.any([sourceSignal, deadline.signal]) : deadline.signal,
                         invalidDimensions: invalidImage,
                         decodeFailure() {
@@ -81,8 +82,10 @@ export async function fetchImageSource(url, options) {
                     }, image => {
                         if (image.width !== jpeg.width || image.height !== jpeg.height)
                             throw invalidImage("画像の大きさが不正です。");
+                        // Encoding has its own cancellation and timeout policy.
+                        clearTimeout(timer);
+                        return consume({ jpeg: bytes, width: jpeg.width, height: jpeg.height }, blob, image);
                     });
-                    return { kind: "original", page: { jpeg: bytes, width: jpeg.width, height: jpeg.height } };
                 }
                 catch (error) {
                     checkCancelled(sourceSignal);

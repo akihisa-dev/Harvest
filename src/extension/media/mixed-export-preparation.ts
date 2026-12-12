@@ -14,7 +14,7 @@ import {prepareRecommendedGif} from "./recommended-gif.js";
 import {prepareAnimatedImage} from "./animated-image.js";
 import {prepareAudioWithCover} from "./audio-cover.js";
 import {prepareMp4} from "./mp4-conversion.js";
-import {convertImage} from "./image-format.js";
+import {convertImage, encodeDecodedImage} from "./image-format.js";
 import {decodeImage} from "./image-decode.js";
 import {fetchYoutubeVideo} from "./youtube-fetch.js";
 
@@ -115,9 +115,18 @@ export async function prepareMixedExport(work: MixedExportWork, options: Options
           if (outcome.kind !== "media") throw new Error("選択項目と保存データの形式が一致しません。");
           prepared = {blob:outcome.blob};
         }
-        else {
-          if (outcome.kind !== "image") throw new Error("選択項目と保存データの形式が一致しません。");
-          const fetched = typeof outcome.fetched === "function" ? await outcome.fetched() : outcome.fetched;
+        else if (outcome.kind !== "image") {
+          throw new Error("選択項目と保存データの形式が一致しません。");
+        } else if (typeof outcome.fetched === "function") {
+          prepared = await outcome.fetched<PreparedMixedItem>(async (page, blob, image) => {
+            if (item.kind === "gif") throw new Error("メディアの種類とデータが一致しません。");
+            item.recommendedFormat = "png";
+            if (imageFormat === "pdf") return {page};
+            return {blob: imageFormat === "jpg" ? blob : await encodeDecodedImage(image, imageFormat, options.signal)};
+          });
+          item.originalExtension = "jpg";
+        } else {
+          const fetched = outcome.fetched;
           const originalGif = await prepareRecommendedGif(fetched,options.signal);
           if (item.kind === "gif" && !originalGif) throw new Error("メディアの種類とデータが一致しません。");
           const animation = originalGif ?? await prepareAnimatedImage(fetched,options.signal,limit-size);

@@ -55,29 +55,31 @@ export async function convertImage(fetched, format, signal) {
     if (format === "png" && fetched.kind === "bitmap" && await isDecodablePng(fetched.blob, signal)) {
         return fetched.blob.type === "image/png" ? fetched.blob : new Blob([fetched.blob], { type: "image/png" });
     }
-    return withFormatImage(fetchedBlob(fetched), signal, async (image) => {
-        const { width, height } = image;
-        const { canvas, context } = image.canvas({
-            context: { alpha: format !== "jpg", willReadFrequently: format === "jxl" },
-            opaque: format === "jpg",
-            invalidSize: () => new ImageFormatError("画像が大きすぎて変換できませんでした。"),
-            unavailable: () => new ImageFormatError("画像を変換できませんでした。"),
-        });
-        checkCancelled(signal);
-        if (format === "jpg")
-            return await toBlob(canvas, "image/jpeg", signal, 1);
-        if (format === "png")
-            return await toBlob(canvas, "image/png", signal);
-        const pixels = context.getImageData(0, 0, width, height);
-        checkCancelled(signal);
-        try {
-            const encoded = await encodeJxl(pixels, signal);
-            checkCancelled(signal);
-            return new Blob([encoded], { type: "image/jxl" });
-        }
-        catch {
-            checkCancelled(signal);
-            throw new ImageFormatError("JXLに変換できませんでした。");
-        }
+    return withFormatImage(fetchedBlob(fetched), signal, image => encodeDecodedImage(image, format, signal));
+}
+/** Encode within the caller's bitmap lifetime. */
+export async function encodeDecodedImage(image, format, signal) {
+    const { width, height } = image;
+    const { canvas, context } = image.canvas({
+        context: { alpha: format !== "jpg", willReadFrequently: format === "jxl" },
+        opaque: format === "jpg",
+        invalidSize: () => new ImageFormatError("画像が大きすぎて変換できませんでした。"),
+        unavailable: () => new ImageFormatError("画像を変換できませんでした。"),
     });
+    checkCancelled(signal);
+    if (format === "jpg")
+        return await toBlob(canvas, "image/jpeg", signal, 1);
+    if (format === "png")
+        return await toBlob(canvas, "image/png", signal);
+    const pixels = context.getImageData(0, 0, width, height);
+    checkCancelled(signal);
+    try {
+        const encoded = await encodeJxl(pixels, signal);
+        checkCancelled(signal);
+        return new Blob([encoded], { type: "image/jxl" });
+    }
+    catch {
+        checkCancelled(signal);
+        throw new ImageFormatError("JXLに変換できませんでした。");
+    }
 }

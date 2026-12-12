@@ -2,7 +2,8 @@ import { inspectJpegStructure } from "../../core/jpeg.js";
 import { getImageDimensions } from "../../core/image-dimensions.js";
 import {checkCancelled, imageDimensionsError, invalidImage, ImageDataError, type FetchedImage, type ImageDataOptions} from "../contracts/image-data-contract.js";
 import {fetchResponse, type ResponseFetchErrors} from "./response-fetch.js";
-import {withDecodedImage} from "./decoded-image.js";
+import type {PdfJpegImagePage} from "../../core/pdf-types.js";
+import {withDecodedImage, type DecodedImage} from "./decoded-image.js";
 import {readImageBytes} from "./image-response-bytes.js";
 
 export {readImageBytes} from "./image-response-bytes.js";
@@ -37,11 +38,12 @@ const imageFetchErrors: ResponseFetchErrors = {
 
 export async function fetchImage(url: string, options: ImageDataOptions): Promise<FetchedImage> {
   const source = await fetchImageSource(url, options);
-  return typeof source === "function" ? source() : source;
+  return typeof source === "function" ? source<FetchedImage>(page => ({kind: "original", page})) : source;
 }
 
 // Defer the bitmap check until the export consumer owns the one conversion slot.
-export type ImageSource = FetchedImage | (() => Promise<FetchedImage>);
+type UseJpeg = <T>(consume: (page: PdfJpegImagePage, blob: Blob, image: DecodedImage) => T | Promise<T>) => Promise<T>;
+export type ImageSource = FetchedImage | UseJpeg;
 export async function fetchImageSource(url: string, options: ImageDataOptions): Promise<ImageSource> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const started = performance.now();
@@ -68,13 +70,14 @@ export async function fetchImageSource(url: string, options: ImageDataOptions): 
       // Share the active deadline with the request. Waiting behind earlier
       // conversions does not consume the remaining validation budget.
       const remaining = timeoutMs - (performance.now() - started);
-      return async () => {
+      return async consume => {
         checkCancelled(sourceSignal);
         if (remaining <= 0) throw imageFetchErrors.timeout();
         const deadline = new AbortController();
         const timer = setTimeout(() => deadline.abort(), remaining);
         try {
-          await withDecodedImage(new Blob([bytes.buffer as ArrayBuffer], {type: "image/jpeg"}), {
+          const blob = new Blob([bytes.buffer as ArrayBuffer], {type: "image/jpeg"});
+          return await withDecodedImage(blob, {
             signal: sourceSignal ? AbortSignal.any([sourceSignal, deadline.signal]) : deadline.signal,
             invalidDimensions: invalidImage,
             decodeFailure() {
@@ -83,8 +86,10 @@ export async function fetchImageSource(url: string, options: ImageDataOptions): 
             },
           }, image => {
             if (image.width !== jpeg.width || image.height !== jpeg.height) throw invalidImage("画像の大きさが不正です。");
+            // Encoding has its own cancellation and timeout policy.
+            clearTimeout(timer);
+            return consume({jpeg: bytes, width: jpeg.width, height: jpeg.height}, blob, image);
           });
-          return {kind: "original", page: {jpeg: bytes, width: jpeg.width, height: jpeg.height}};
         } catch (error) {
           checkCancelled(sourceSignal);
           if (deadline.signal.aborted) throw imageFetchErrors.timeout();
