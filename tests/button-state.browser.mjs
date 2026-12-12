@@ -1,4 +1,6 @@
 import {startServer, launchBrowser} from "./support/browser.mjs";
+import {serveExtension} from "./support/extension-files.mjs";
+import {redPng} from "./animation-fixtures.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
@@ -131,4 +133,81 @@ test('ボタンのラベルと処理中表示、チェックと中間状態は�
   await page.emulateMedia({reducedMotion: 'reduce'});
   await page.locator('#export').evaluate(e => window.setButtonLabel(e, '保存'));
   assert.equal(await page.locator('#export .button-label').evaluate(e => e.getAnimations().length), 0);
+});
+
+test("Enterを押し続けてもURL欄の表示、収集、解析、保存を一度だけ実行する", async t => {
+  const {url} = await serveExtension(t), browser = await launchBrowser(t);
+  const page = await browser.newPage({reducedMotion: "reduce"});
+  await page.addInitScript(() => {
+    const tab = {id: 1, url: "https://reader.test/book"};
+    window.saves = [];
+    window.injections = 0;
+    window.scans = 0;
+    window.chrome = {
+      i18n: {getUILanguage: () => "ja"},
+      runtime: {onConnect: {addListener() {}}},
+      tabs: {query: async () => [tab], get: async () => tab, onRemoved: {addListener() {}, removeListener() {}}},
+      scripting: {executeScript: async ({func}) => {
+        if (func.name === "captureCollectionLinks") {
+          window.injections++;
+          return [{result: true}];
+        }
+        window.scans++;
+        await new Promise(resolve => { window.resume = resolve; });
+        return [{result: {url: tab.url, title: "Book", images: ["https://images.test/001.png", "https://images.test/002.png"]}}];
+      }},
+      downloads: {
+        download: async ({filename}) => window.saves.push(filename),
+        search: async ({id}) => [{id, state: "complete"}],
+        onChanged: {addListener() {}, removeListener() {}},
+      },
+    };
+  });
+  await page.route("https://images.test/**", route => route.fulfill({
+    contentType: "image/png", body: redPng, headers: {"access-control-allow-origin": "*"},
+  }));
+  await page.goto(url);
+  const down = () => page.keyboard.down("Enter"), up = () => page.keyboard.up("Enter");
+  await page.locator("#source-drop").focus();
+  await down(); await down(); await up();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "source-url");
+  assert.equal(await page.evaluate(() => window.scans), 0);
+  const collect = page.locator("#collection-toggle");
+  await collect.focus();
+  await down(); await down(); await down(); await up();
+  assert.equal(await collect.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.evaluate(() => window.injections), 1);
+  await collect.press("Space");
+  assert.equal(await collect.getAttribute("aria-pressed"), "false");
+  const scan = page.locator("#scan");
+  const finishScan = async () => {
+    await page.evaluate(() => { window.resume(); delete window.resume; });
+    await page.waitForFunction(() => document.querySelector("#scan").dataset.scanning === "false");
+  };
+  await scan.focus();
+  await down();
+  await page.waitForFunction(() => window.resume);
+  await down(); await up();
+  await finishScan();
+  assert.equal(await page.locator("#images > li").count(), 2);
+  await scan.press("Enter");
+  await page.waitForFunction(() => window.resume);
+  await scan.press("Enter");
+  await finishScan();
+  assert.match(await page.locator("#status").textContent(), /解析を終了/, "押し直せば解析を中止できる");
+  await page.locator("#export-format-pdf").check();
+  const save = page.locator("#export");
+  const finishSave = () => page.waitForFunction(() => document.querySelector("#export").dataset.saving === "false");
+  await save.focus();
+  for (let index = 0; index < 3; index++) {
+    await down();
+    await finishSave();
+    assert.deepEqual(await page.evaluate(() => window.saves), ["Book.pdf"]);
+  }
+  await up();
+  await save.press("Enter");
+  await finishSave();
+  await save.click();
+  await finishSave();
+  assert.deepEqual(await page.evaluate(() => window.saves), ["Book.pdf", "Book.pdf", "Book.pdf"]);
 });

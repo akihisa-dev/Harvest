@@ -65,7 +65,7 @@ export function createSourceInputController(options: SourceInputOptions) {
   input.addEventListener("compositionend", () => { composing = false; });
   input.addEventListener("keydown", event => {
     // Some IMEs report compositionend before the confirming keydown (keyCode 229).
-    if (event.key === "Enter" && !composing && !event.isComposing && event.keyCode !== 229) options.onScan();
+    if (event.key === "Enter" && !event.repeat && !composing && !event.isComposing && event.keyCode !== 229) options.onScan();
   });
   eventTarget.addEventListener("dragenter", event => {
     if (isPageUrlDrag(event) && !options.isReordering()) dragDepth += 1;

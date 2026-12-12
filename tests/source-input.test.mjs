@@ -120,9 +120,9 @@ test("ファイル名表示をクリックするとURLを編集でき、形式�
 test("変換確定のEnterは解析せず、確定後の通常Enterだけで解析する", () => {
   const {controller, input, state} = fixture();
   controller.setDraft("https://example.test/日本語");
-  const enter = (isComposing = false, keyCode = 13) => {
+  const enter = (isComposing = false, keyCode = 13, repeat = false) => {
     const event = new Event("keydown");
-    Object.assign(event, {key: "Enter", isComposing, keyCode});
+    Object.assign(event, {key: "Enter", isComposing, keyCode, repeat});
     input.dispatchEvent(event);
   };
   enter(true);
@@ -130,6 +130,7 @@ test("変換確定のEnterは解析せず、確定後の通常Enterだけで解�
   enter();
   input.dispatchEvent(new Event("compositionend"));
   enter(false, 229);
+  enter(false, 13, true);
   assert.deepEqual(state.scans, []);
   enter();
   controller.setDraft("https://example.test/ascii");

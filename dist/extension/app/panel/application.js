@@ -207,6 +207,13 @@ export function createPanelApplication(elements) {
         onStatus: (message, state) => setStatus(message, state, state === "busy" && message !== t("scanBusy") ? message : ""),
         onResults: results.commit,
     });
+    // Holding Enter must not turn a single start into a stop or a second save.
+    for (const button of [collectionButton, scanButton, exportButton]) {
+        button.addEventListener("keydown", event => {
+            if (event.key === "Enter" && event.repeat)
+                event.preventDefault();
+        });
+    }
     scanButton.addEventListener("click", () => {
         if (scanSessionController.isRunning)
             scanSessionController.stop();
