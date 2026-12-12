@@ -48,6 +48,9 @@ export async function fetchImage(url, options) {
                 throw invalidImage(dimensionsError);
         }
         const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+        if (isJpeg && contentType.split(";", 1)[0]?.trim().toLowerCase() === "image/gif") {
+            throw invalidImage("メディアの種類とデータが一致しません。");
+        }
         const jpeg = isJpeg ? inspectJpegStructure(bytes) : null;
         if (isJpeg && !jpeg)
             throw invalidImage("画像を読み込めませんでした。形式が対応していないか、データが壊れています。");

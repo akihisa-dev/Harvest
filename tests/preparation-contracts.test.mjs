@@ -120,6 +120,27 @@ test("既存の取得失敗と中断状態が重なった場合の形式ごと�
   }
 });
 
+test("GIFと宣言したJPEGは埋め込み前に拒否し、正しい形式で再試行できる", async t => {
+  const item = {url: "https://example.test/opaque"};
+  const work = pdfWork([item]);
+  const options = {signal: new AbortController().signal, isStopped: () => false, onProgress() {}};
+  let type = "IMAGE/GIF; charset=binary";
+  t.mock.method(globalThis, "fetch", async () => new Response(baselineJpeg, {headers: {"content-type": type}}));
+  const original = globalThis.createImageBitmap;
+  let decoded = 0;
+  globalThis.createImageBitmap = async () => { decoded++; return {width: 3, height: 2, close() {}}; };
+  t.after(() => { if (original) globalThis.createImageBitmap = original; else delete globalThis.createImageBitmap; });
+  await prepareMixedExport(work, options);
+  assert.match(work.failed.get(item), /種類とデータが一致しません/);
+  assert.equal(work.prepared.size, 0);
+  assert.equal(decoded, 0);
+  type = "image/jpeg";
+  await prepareMixedExport(work, options);
+  assert.equal(work.failed.size, 0);
+  assert.equal(decoded, 1);
+  assert.deepEqual([...work.prepared.get(item).page.jpeg], [...baselineJpeg]);
+});
+
 test("mixed PDFはJPEGとbitmapの混在でも入力順と未消費上限を保つ", async () => {
   const previous = {fetch: globalThis.fetch, document: globalThis.document, createImageBitmap: globalThis.createImageBitmap};
   let releaseHead;
