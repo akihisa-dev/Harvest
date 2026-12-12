@@ -509,3 +509,61 @@ test("long drags keep the fitted image visible on both axes and allow immediate 
     await page.locator("#zoom-reset").click();
   }
 });
+
+test("zoomed image stays in view after stage resizing and releases its resize observer", async t => {
+  const {url} = await serve(t), browser = await launchBrowser(t);
+  const page = await browser.newPage({reducedMotion: "reduce"});
+  await page.addInitScript(() => {
+    const observers = new Set();
+    window.stageObservers = observers;
+    window.ResizeObserver = class extends ResizeObserver {
+      observe(node, options) {
+        if (node.id === "stage") observers.add(this);
+        super.observe(node, options);
+      }
+      disconnect() { observers.delete(this); super.disconnect(); }
+    };
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => window.__viewerReady && document.querySelector("#image").naturalWidth);
+  const stage = page.locator("#stage");
+  const observed = () => page.evaluate(() => window.stageObservers.size);
+  const resize = async (width, height) => stage.evaluate((node, [w, h]) => {
+    node.style.width = w + "px";
+    node.style.height = h + "px";
+    node.tabIndex = 0;
+  }, [width, height]);
+  for (const [width, height] of [[212, 508], [508, 212]]) {
+    await resize(width, height);
+    assert.equal(await observed(), 0);
+    await page.locator("#zoom-in").click();
+    assert.equal(await observed(), 1);
+    const box = await stage.boundingBox();
+    await page.mouse.move(box.x + width - 3, box.y + height - 3);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 3, box.y + 3);
+    await page.mouse.up();
+    await resize(126, 126);
+    await page.waitForFunction(() => {
+      const {e, f} = new DOMMatrix(document.querySelector("#image").style.transform);
+      return Math.abs(e) <= 126 * 1.25 / 2 && Math.abs(f) <= 126 * 1.25 / 2;
+    });
+    const transform = () => page.locator("#image").evaluate(image => {
+      const {a, e, f} = new DOMMatrix(image.style.transform);
+      return [a, e, f];
+    });
+    assert.deepEqual(await transform(), [1.25, -78.75, -78.75]);
+    await stage.press("Home");
+    assert.deepEqual(await transform(), [1.25, 0, 0]);
+    await page.locator("#zoom-reset").click();
+    assert.equal(await observed(), 0);
+  }
+  await page.locator("#zoom-in").click();
+  await page.evaluate(() => { window.__viewerReady.setOpen(false); window.__viewerReady.render(); });
+  assert.equal(await observed(), 0);
+  await page.evaluate(() => { window.__viewerReady.setOpen(true); window.__viewerReady.render(); });
+  assert.equal(await observed(), 1);
+  await page.locator("#next").click();
+  assert.equal(await observed(), 0);
+  assert.equal(await page.locator("#zoom-reset").textContent(), "100%");
+});

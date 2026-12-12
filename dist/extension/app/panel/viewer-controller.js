@@ -48,6 +48,7 @@ export function createViewerController(options) {
         zoom = 1;
         panX = 0;
         panY = 0;
+        syncStageObserver();
         updateTransform();
     }
     function constrainPan(rect) {
@@ -59,6 +60,27 @@ export function createViewerController(options) {
         const limitY = Math.max(rect.height, scale ? height * scale : 0) / 2;
         panX = Math.max(-limitX, Math.min(limitX, panX));
         panY = Math.max(-limitY, Math.min(limitY, panY));
+    }
+    // Responsive layout can change the available space without another drag or zoom.
+    let stageObserver;
+    function syncStageObserver() {
+        if (!open || !currentUrl || zoom === 1) {
+            stageObserver?.disconnect();
+            stageObserver = undefined;
+            return;
+        }
+        if (stageObserver || typeof ResizeObserver === "undefined")
+            return;
+        stageObserver = new ResizeObserver((_entries, observer) => {
+            if (observer !== stageObserver || (!panX && !panY))
+                return;
+            const rect = elements.stage.getBoundingClientRect();
+            if (!rect.width || !rect.height)
+                return;
+            constrainPan(rect);
+            updateTransform();
+        });
+        stageObserver.observe(elements.stage);
     }
     function zoomBy(factor, clientX, clientY) {
         if (!open || !currentUrl)
@@ -80,6 +102,7 @@ export function createViewerController(options) {
         }
         else
             constrainPan(rect);
+        syncStageObserver();
         updateTransform();
     }
     function renderThumbnails(pages, activeUrl) {
@@ -166,6 +189,7 @@ export function createViewerController(options) {
         elements.toggle.textContent = open ? t("backToImages") : t("viewerMode");
         elements.empty.hidden = Boolean(current);
         elements.page.hidden = !open || !current;
+        syncStageObserver();
         // Keep the current page visible through the viewer exit without retaining pointer capture.
         if (!open && current) {
             stopPan();
@@ -307,9 +331,10 @@ export function createViewerController(options) {
     elements.stage.addEventListener("pointercancel", endPan);
     return {
         get isOpen() { return open; },
-        setOpen(value) { open = value; },
+        setOpen(value) { open = value; syncStageObserver(); },
         clearCurrentPage() {
             currentUrl = null;
+            syncStageObserver();
             imageTransition.clear();
         },
         render,

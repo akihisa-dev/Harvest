@@ -271,6 +271,7 @@ export function createPanelApplication(elements: AppElements) {
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      viewerController.setOpen(false);
       imagePreviewLoader.clear();
       collectionController.stop();
       scanSessionController.abort();
