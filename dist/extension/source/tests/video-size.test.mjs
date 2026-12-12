@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {fetchVideoSize, createVideoSizeLoader} from "../dist/extension/app/media/video-size.js";
 import {formatFileSize} from "../dist/extension/core/file-size.js";
+import {streamDownloadUrl} from "../dist/extension/core/stream-recording.js";
 
 const item = {url: "https://media.example.test/movie.mp4", sourcePage: "https://page.example.test/", kind: "video"};
 
@@ -25,6 +26,18 @@ test("動画サイズは本文を読まずHEADで確認し、取得先と認証�
   const before = requests.length;
   await assert.rejects(fetchVideoSize({...item, url: "http://127.0.0.1/movie.mp4"}));
   assert.equal(requests.length, before);
+});
+
+test("YouTubeとTeams／Streamの容量表示ではサイズ不明でも追加照会しない", async t => {
+  const request = t.mock.method(globalThis, "fetch", () => assert.fail("容量表示のための追加通信"));
+  const youtube = {videoId: "abcdefghijk", quality: "1080p"};
+  const watchPage = "https://www.youtube.com/watch?v=" + youtube.videoId;
+  const stream = {pageUrl: "https://contoso.sharepoint.com/_layouts/15/stream.aspx?id=%2FRecordings%2Fmeeting.mp4"};
+  for (const bytes of [12345678, undefined]) {
+    assert.equal(await fetchVideoSize({...item, url: watchPage, youtube: {...youtube, bytes}}), bytes ?? null);
+    assert.equal(await fetchVideoSize({...item, url: streamDownloadUrl(stream.pageUrl), stream: {...stream, bytes}}), bytes ?? null);
+  }
+  assert.equal(request.mock.callCount(), 0);
 });
 
 test("解析結果の切り替えで古い取得を中止し、遅い旧応答で新しいサイズを上書きしない", async t => {
