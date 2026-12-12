@@ -7,9 +7,10 @@ export function xPageTarget(sourceUrl, requestedUrl) {
     if (!isXPageUrl(sourceUrl))
         return undefined;
     const targetUrl = requestedUrl && isXPageUrl(requestedUrl) ? requestedUrl : sourceUrl;
+    const path = new URL(targetUrl).pathname;
     return {
-        expectVideo: /\/status\/\d+\/video\/\d+(?:[?#]|$)/i.test(targetUrl),
-        postId: /\/status\/(\d+)(?:[/?#]|$)/i.exec(targetUrl)?.[1],
+        expectVideo: /\/status\/\d+\/video\/\d+$/i.test(path),
+        postId: /\/status\/(\d+)(?:[/]|$)/i.exec(path)?.[1],
         bookmarkPage: isXBookmarkUrl(sourceUrl, true),
     };
 }

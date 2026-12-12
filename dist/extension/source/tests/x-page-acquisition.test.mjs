@@ -82,3 +82,14 @@ for (const status of ["end", "failed"]) test(`続き取得の${status}でも最�
   assert.equal(result.result.images.length, 2);
   assert.equal(result.result.xDiagnostics.bookmarkIncomplete, status === "failed" ? true : undefined);
 });
+
+test("Xの投稿と動画の対象はURLのパスだけから判定する", () => {
+  for (const path of ["search?q=https://x.com/name/status/123", "home#/status/345/video/1", "search?q=%2Fstatus%2F123"]) {
+    const target = xPageTarget("https://x.com/" + path);
+    assert.equal(target.postId, undefined);
+    assert.equal(target.expectVideo, false);
+  }
+  const post = "https://x.com/name/status/123";
+  assert.equal(xPageTarget(post + "?s=1").postId, "123");
+  assert.deepEqual(xPageTarget(post, post + "/video/2#time"), {postId:"123", expectVideo:true, bookmarkPage:false});
+});
