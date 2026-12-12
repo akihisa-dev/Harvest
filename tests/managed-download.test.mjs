@@ -6,14 +6,19 @@ import {downloadManagedBlob} from '../dist/extension/app/browser/managed-downloa
 function api() {
   const listeners = new Set(), items = new Map(), starts = [], queries = [], cancelled = [];
   let next = 1;
+  const started = new Map();
   const result = {
     listeners, items, starts, queries, cancelled,
+    async waitForStart(id) {
+      if (starts.length < id) await new Promise(resolve => started.set(id, resolve));
+      assert.equal(starts.length, id);
+    },
     finish(id, state, error) {
       items.set(id, {id, state, error});
       for (const listener of listeners) listener({id, state: {current: state}, error: {current: error}});
     },
     downloads: {
-      async download(options) { const id = next++; starts.push({id, ...options}); items.set(id, {id, state: 'in_progress'}); return id; },
+      async download(options) { const id = next++; starts.push({id, ...options}); items.set(id, {id, state: 'in_progress'}); started.get(id)?.(); return id; },
       async search(query) { queries.push(query); return items.has(query.id) ? [items.get(query.id)] : []; },
       async cancel(id) { cancelled.push(id); result.finish(id, 'interrupted', 'USER_CANCELED'); },
       onChanged: {addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener)},
@@ -108,7 +113,7 @@ async function controllerFixture(t) {
   const {createMixedExportController} = await import('../dist/extension/app/panel/mixed-export-controller.js');
   const selected = Array.from({length: 3}, (_, i) => ({url: `https://files.example.test/${i}.mp4`, sourcePage: 'https://page.example.test/', kind: 'video'}));
   const requests = [];
-  t.mock.method(globalThis, 'fetch', async url => { requests.push(url); return new Response(mp4Bytes, {headers: {'content-type': 'video/mp4'}}); });
+  t.mock.method(globalThis, 'fetch', async url => { await tick(); requests.push(url); return new Response(mp4Bytes, {headers: {'content-type': 'video/mp4'}}); });
   let completed = 0;
   const statuses = [];
   const controller = createMixedExportController({getSelectedItems: () => selected, getZipFilename: () => 'batch.zip', getPdfFilename: () => 'batch.pdf', isBusy: () => false,
@@ -117,15 +122,13 @@ async function controllerFixture(t) {
   return {fake, controller, requests, statuses, get completed() { return completed; }};
 }
 
-for (const stop of ['interrupt', 'abort']) test(`個別MP4の${stop}後は保存済み分を重複させず未保存分だけ再試行する`, async t => {
+for (const stop of ['interrupt', 'abort']) test(`個別MP4の${stop}後は保存済み分を重複させず未保存分だけ再試行する`, {timeout: 10_000}, async t => {
   const fixture = await controllerFixture(t), {fake, controller} = fixture;
   const execution = controller.export({imageFormat: 'original', videoFormat: 'mp4', includeSourcePage: false});
-  await tick();
-  assert.equal(fake.starts.length, 1);
+  await fake.waitForStart(1);
   assert.equal(fixture.completed, 0);
   fake.finish(1, 'complete');
-  await tick();
-  assert.equal(fake.starts.length, 2);
+  await fake.waitForStart(2);
   if (stop === 'abort') controller.abort();
   else fake.finish(2, 'interrupted', 'FILE_FAILED');
   await execution;
@@ -133,10 +136,10 @@ for (const stop of ['interrupt', 'abort']) test(`個別MP4の${stop}後は保存
   assert.equal(controller.pending.failed.size, 2);
   assert.equal(fixture.statuses.some(status => status[1] === 'success'), false);
   const retry = controller.export({imageFormat: 'original', videoFormat: 'mp4', includeSourcePage: false});
-  await tick();
+  await fake.waitForStart(3);
   assert.equal(fake.starts[2].filename, 'batch_002.mp4');
   fake.finish(3, 'complete');
-  await tick();
+  await fake.waitForStart(4);
   assert.equal(fake.starts[3].filename, 'batch_003.mp4');
   fake.finish(4, 'complete');
   await retry;
