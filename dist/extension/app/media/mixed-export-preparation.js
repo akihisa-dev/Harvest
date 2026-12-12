@@ -5,7 +5,7 @@ import { storedZipDataLimit, storedZipEntryLimit } from "../../core/stored-zip.j
 import { ImageArchiveLimitError } from "../../core/image-archive.js";
 import { createPreparationWorkers, waitForPreparation } from "../../core/preparation-workers.js";
 import { DEFAULT_MEDIA_TIMEOUT_MS, fetchOriginalMedia } from "./media-fetch.js";
-import { fetchImage } from "./image-fetch.js";
+import { fetchImageSource } from "./image-fetch.js";
 import { prepareRecommendedGif } from "./recommended-gif.js";
 import { prepareAnimatedImage } from "./animated-image.js";
 import { prepareAudioWithCover } from "./audio-cover.js";
@@ -58,7 +58,7 @@ export async function prepareMixedExport(work, options) {
             }
             else {
                 const knownGif = item.kind === "gif" || item.recommendedFormat === "gif";
-                results[index].resolve({ kind: "image", fetched: await fetchImage(item.url, { signal, sourcePage: item.sourcePage, fetchSourcePage: item.fetchSourcePage, ...(knownGif ? { timeoutMs: DEFAULT_MEDIA_TIMEOUT_MS } : {}) }), release });
+                results[index].resolve({ kind: "image", fetched: await fetchImageSource(item.url, { signal, sourcePage: item.sourcePage, fetchSourcePage: item.fetchSourcePage, ...(knownGif ? { timeoutMs: DEFAULT_MEDIA_TIMEOUT_MS } : {}) }), release });
             }
         }
         catch (error) {
@@ -101,7 +101,7 @@ export async function prepareMixedExport(work, options) {
                 else {
                     if (outcome.kind !== "image")
                         throw new Error("選択項目と保存データの形式が一致しません。");
-                    const fetched = outcome.fetched;
+                    const fetched = typeof outcome.fetched === "function" ? await outcome.fetched() : outcome.fetched;
                     const originalGif = await prepareRecommendedGif(fetched, options.signal);
                     if (item.kind === "gif" && !originalGif)
                         throw new Error("メディアの種類とデータが一致しません。");

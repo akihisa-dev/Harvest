@@ -29,11 +29,12 @@ test("破損JPEGはPDF・JPGの失敗として再試行し、正常なbaseline/p
       return new Response(bytes, {headers: {"content-type": "image/jpeg"}});
     };
     const realDecode = window.createImageBitmap.bind(window);
-    let activeBitmaps = 0;
+    let activeBitmaps = 0, inFlight = 0, peak = 0;
     let decoded = 0;
     let released = 0;
     window.createImageBitmap = async (...args) => {
-      const bitmap = await realDecode(...args);
+      peak = Math.max(peak, ++inFlight);
+      const bitmap = await realDecode(...args).finally(() => { inFlight--; });
       decoded += 1;
       activeBitmaps += 1;
       const close = bitmap.close.bind(bitmap);
@@ -120,7 +121,7 @@ test("破損JPEGはPDF・JPGの失敗として再試行し、正常なbaseline/p
         containsOriginalBytes: first >= 0
         });
     }
-    return {rejected, originals, retries, activeBitmaps, decoded, released};
+    return {rejected, originals, retries, activeBitmaps, decoded, released, peak};
   }, Object.fromEntries(Object.entries({
     baseline: baselineJpeg,
     progressive: progressiveJpeg,
@@ -148,6 +149,7 @@ test("破損JPEGはPDF・JPGの失敗として再試行し、正常なbaseline/p
       completed: true,
       containsOriginalBytes: true,
       });
+  assert.equal(results.peak, 1);
   assert.ok(results.decoded > 0);
   assert.equal(results.activeBitmaps, 0);
   assert.equal(results.released, results.decoded);

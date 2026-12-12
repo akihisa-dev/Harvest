@@ -36,7 +36,16 @@ const imageFetchErrors: ResponseFetchErrors = {
 };
 
 export async function fetchImage(url: string, options: ImageDataOptions): Promise<FetchedImage> {
-  return fetchResponse(url, {...options, timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS}, imageFetchErrors, async (response, {signal, sourceSignal}): Promise<FetchedImage> => {
+  const source = await fetchImageSource(url, options);
+  return typeof source === "function" ? source() : source;
+}
+
+// Defer the bitmap check until the export consumer owns the one conversion slot.
+export type ImageSource = FetchedImage | (() => Promise<FetchedImage>);
+export async function fetchImageSource(url: string, options: ImageDataOptions): Promise<ImageSource> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const started = performance.now();
+  return fetchResponse(url, {...options, timeoutMs}, imageFetchErrors, async (response, {sourceSignal}): Promise<ImageSource> => {
     const contentType = response.headers.get("content-type") ?? "";
     if (contentType && !contentType.toLowerCase().startsWith("image/")) {
       throw invalidImage("画像データではありません。");
@@ -56,17 +65,34 @@ export async function fetchImage(url: string, options: ImageDataOptions): Promis
     const jpeg = isJpeg ? inspectJpegStructure(bytes) : null;
     if (isJpeg && !jpeg) throw invalidImage("画像を読み込めませんでした。形式が対応していないか、データが壊れています。");
     if (jpeg?.canEmbed) {
-      await withDecodedImage(new Blob([bytes.buffer as ArrayBuffer], {type: "image/jpeg"}), {
-        signal,
-        invalidDimensions: invalidImage,
-        decodeFailure() {
+      // Share the active deadline with the request. Waiting behind earlier
+      // conversions does not consume the remaining validation budget.
+      const remaining = timeoutMs - (performance.now() - started);
+      return async () => {
+        checkCancelled(sourceSignal);
+        if (remaining <= 0) throw imageFetchErrors.timeout();
+        const deadline = new AbortController();
+        const timer = setTimeout(() => deadline.abort(), remaining);
+        try {
+          await withDecodedImage(new Blob([bytes.buffer as ArrayBuffer], {type: "image/jpeg"}), {
+            signal: sourceSignal ? AbortSignal.any([sourceSignal, deadline.signal]) : deadline.signal,
+            invalidDimensions: invalidImage,
+            decodeFailure() {
+              checkCancelled(sourceSignal);
+              return invalidImage("画像を読み込めませんでした。形式が対応していないか、データが壊れています。");
+            },
+          }, image => {
+            if (image.width !== jpeg.width || image.height !== jpeg.height) throw invalidImage("画像の大きさが不正です。");
+          });
+          return {kind: "original", page: {jpeg: bytes, width: jpeg.width, height: jpeg.height}};
+        } catch (error) {
           checkCancelled(sourceSignal);
-          return invalidImage("画像を読み込めませんでした。形式が対応していないか、データが壊れています。");
-        },
-      }, image => {
-        if (image.width !== jpeg.width || image.height !== jpeg.height) throw invalidImage("画像の大きさが不正です。");
-      });
-      return {kind: "original", page: {jpeg: bytes, width: jpeg.width, height: jpeg.height}};
+          if (deadline.signal.aborted) throw imageFetchErrors.timeout();
+          throw error;
+        } finally {
+          clearTimeout(timer);
+        }
+      };
     }
     // PDF embedding has stricter JPEG requirements than saving a JPEG file.
     // Preserve other JPEGs so JPG export can validate and reuse their bytes.

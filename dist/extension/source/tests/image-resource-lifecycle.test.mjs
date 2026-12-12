@@ -82,6 +82,31 @@ test("デコードの返答前の中止はPDFと画像保存の待機を終了�
   }
 });
 
+test("JPEG検証の期限後に届くbitmapを解放し再試行できる", async t => {
+  const previous = {fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap};
+  t.after(() => Object.assign(globalThis, previous));
+  const url = "https://image.test/late.jpg";
+  globalThis.fetch = async () => new Response(baselineJpeg, {headers: {"content-type": "image/jpeg"}});
+  const started = Promise.withResolvers();
+  let resolveBitmap, closed = 0;
+  const bitmap = () => ({width: 3, height: 2, close() { closed++; }});
+  globalThis.createImageBitmap = () => new Promise(resolve => { resolveBitmap = resolve; started.resolve(); });
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const request = fetchImage(url, {timeoutMs: 20_000});
+  const expired = assert.rejects(request, error => error.kind === "timeout");
+  await started.promise;
+  assert.equal(typeof resolveBitmap, "function");
+  t.mock.timers.tick(20_000);
+  await expired;
+  assert.equal(closed, 0);
+  resolveBitmap(bitmap());
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closed, 1);
+  globalThis.createImageBitmap = async () => bitmap();
+  assert.equal((await fetchImage(url, {})).kind, "original");
+  assert.equal(closed, 2);
+});
+
 test("JPEG原本の取得時にデコード寸法が食い違ってもbitmapを解放する", async t => {
   const previous = {fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap};
   t.after(() => Object.assign(globalThis, previous));

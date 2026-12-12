@@ -8,9 +8,8 @@ import {storedZipDataLimit, storedZipEntryLimit} from "../../core/stored-zip.js"
 import {ImageArchiveLimitError} from "../../core/image-archive.js";
 import {createPreparationWorkers, waitForPreparation} from "../../core/preparation-workers.js";
 import type {MutablePendingExport} from "../contracts/export-contracts.js";
-import type {FetchedImage} from "../contracts/image-data-contract.js";
 import {DEFAULT_MEDIA_TIMEOUT_MS, fetchOriginalMedia} from "./media-fetch.js";
-import {fetchImage} from "./image-fetch.js";
+import {fetchImageSource, type ImageSource} from "./image-fetch.js";
 import {prepareRecommendedGif} from "./recommended-gif.js";
 import {prepareAnimatedImage} from "./animated-image.js";
 import {prepareAudioWithCover} from "./audio-cover.js";
@@ -31,7 +30,7 @@ interface Options {
   readonly isStopped: () => boolean;
   readonly onProgress: (completed: number, total: number) => void;
 }
-type Outcome = {readonly kind: "media"; readonly blob: Blob} | {readonly kind: "image"; readonly fetched: FetchedImage} | {readonly kind: "error"; readonly error: unknown};
+type Outcome = {readonly kind: "media"; readonly blob: Blob} | {readonly kind: "image"; readonly fetched: ImageSource} | {readonly kind: "error"; readonly error: unknown};
 function preparedSize(value: PreparedMixedItem): number {
   return "blob" in value ? value.blob.size : "jpeg" in value.page ? value.page.jpeg.byteLength : value.page.rgbFlate.byteLength;
 }
@@ -73,7 +72,7 @@ export async function prepareMixedExport(work: MixedExportWork, options: Options
       }
       else {
         const knownGif = item.kind === "gif" || item.recommendedFormat === "gif";
-        results[index]!.resolve({kind:"image",fetched:await fetchImage(item.url,{signal,sourcePage:item.sourcePage,fetchSourcePage:item.fetchSourcePage,...(knownGif ? {timeoutMs:DEFAULT_MEDIA_TIMEOUT_MS} : {})}),release});
+        results[index]!.resolve({kind:"image",fetched:await fetchImageSource(item.url,{signal,sourcePage:item.sourcePage,fetchSourcePage:item.fetchSourcePage,...(knownGif ? {timeoutMs:DEFAULT_MEDIA_TIMEOUT_MS} : {})}),release});
       }
     } catch (error) { results[index]!.resolve({kind:"error",error,release}); }
   });
@@ -105,7 +104,7 @@ export async function prepareMixedExport(work: MixedExportWork, options: Options
         }
         else {
           if (outcome.kind !== "image") throw new Error("選択項目と保存データの形式が一致しません。");
-          const fetched = outcome.fetched;
+          const fetched = typeof outcome.fetched === "function" ? await outcome.fetched() : outcome.fetched;
           const originalGif = await prepareRecommendedGif(fetched,options.signal);
           if (item.kind === "gif" && !originalGif) throw new Error("メディアの種類とデータが一致しません。");
           const animation = originalGif ?? await prepareAnimatedImage(fetched,options.signal,limit-size);

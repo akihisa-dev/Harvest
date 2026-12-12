@@ -613,7 +613,7 @@ test("先頭画像が遅れても後続JPEGを並列数以上に蓄積せず、�
   const started = [];
   let activeFetches = 0;
   let maxFetches = 0;
-  let decodes = 0;
+  let decodes = 0, active = 0, peak = 0;
 
   globalThis.fetch = async url => {
     started.push(url);
@@ -638,7 +638,9 @@ test("先頭画像が遅れても後続JPEGを並列数以上に蓄積せず、�
   };
   globalThis.createImageBitmap = async () => {
     decodes += 1;
-    return {width: 3, height: 2, close() {} };
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    return {width: 3, height: 2, close() { active--; } };
   };
 
   let work;
@@ -654,11 +656,14 @@ test("先頭画像が遅れても後続JPEGを並列数以上に蓄積せず、�
     assert.deepEqual(started, items.slice(0, 3).map(item => item.url));
     assert.equal(maxFetches, 3, "指定した取得並列数を維持する");
 
+    assert.equal(decodes, 0);
     releaseHead();
     await work;
     assert.deepEqual([...state.prepared.keys()].map(item => item.url), items.map(({url}) => url));
     assert.equal(state.failed.size, 0);
     assert.equal([...state.prepared.values()].every(({page}) => page.jpeg && Buffer.from(page.jpeg).equals(Buffer.from(jpeg))), true);
+    assert.equal(peak, 1);
+    assert.equal(active, 0);
     assert.equal(decodes, items.length, "each JPEG is checked once and its original bytes are retained");
   } finally {
     releaseHead();
