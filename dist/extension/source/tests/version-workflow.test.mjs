@@ -34,6 +34,7 @@ test("通常コミットは版更新を要求せず、版更新では同期と�
   git("init", "--quiet");
   git("config", "user.name", "Test");
   git("config", "user.email", "test@example.invalid");
+  git("config", "--local", "commit.gpgsign", "false");
   git("config", "core.hooksPath", "/dev/null");
   for (const file of files) write(file, { version: "1.0.0" });
   git("add", ...files);

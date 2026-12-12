@@ -14,6 +14,7 @@ test("pre-pushは再生成後の配布物漏れを拒否し、無関係な差分
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const git = (...args) => execFileSync("git", args, {cwd: root, env: fixtureEnvironment()});
   git("init", "--quiet"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.test");
+  git("config", "--local", "commit.gpgsign", "false");
   fs.mkdirSync(path.join(root, "dist/extension"), {recursive: true});
   fs.mkdirSync(path.join(root, "bin"));
   // Only the build boundary is stubbed: the real cleanliness check runs afterwards.
