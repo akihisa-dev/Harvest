@@ -173,7 +173,13 @@ export function createPanelApplication(elements) {
         isBusy: () => busy,
         isDisposed: () => disposed,
         onBusyChange: setBusy,
-        onStatus: setStatus,
+        onStatus(message, state, progress = "") {
+            // Many chunks can map to the same percentage or item count. A changed
+            // message still marks a new step even when the number stays the same.
+            if (state === "busy" && progress && status.state === state && status.message === message && status.progress === progress)
+                return;
+            setStatus(message, state, progress);
+        },
         onCompleted: exportSession.complete,
         onCloseViewer: () => viewerController.setOpen(false),
         onClearSourceUrl: sourceInput.clearAfterExport,

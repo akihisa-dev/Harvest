@@ -23,9 +23,14 @@ for (const locale of ['ja-JP', 'en-US']) test(`保存ボタンは画像・PDF・
       return new Response(new ReadableStream({async pull(controller) {
         await new Promise(resolve => setTimeout(resolve, 40));
         if (offset >= bytes.length) {controller.close(); return;}
-        controller.enqueue(bytes.slice(offset, offset += 128));
+        // Keep the delivery cadence but provide many updates per displayed step.
+        const end = Math.min(offset + 128, bytes.length);
+        for (; offset < end; offset++) controller.enqueue(bytes.subarray(offset, offset + 1));
       }}), {headers: response.headers});
     };
+    new MutationObserver(records => {
+      for (const record of records) window.progressChanges?.push([record.attributeName, record.oldValue]);
+    }).observe(document.querySelector('#export'), {attributes: true, attributeFilter: ['title', 'aria-label'], attributeOldValue: true});
     new MutationObserver(() => {
       const button = document.querySelector('#export');
       if (button.dataset.saving === 'true') window.progressLabels?.push(button.querySelector('.button-label').textContent);
@@ -44,7 +49,7 @@ for (const locale of ['ja-JP', 'en-US']) test(`保存ボタンは画像・PDF・
     await scan(paths, name);
     if (await page.locator('#image-export-formats').isVisible()) await page.locator(`#export-format-${imageFormat}`).check();
     if (paths.includes('/movie.mp4')) await page.locator(`#video-export-format-${videoFormat}`).check();
-    await page.evaluate(() => {window.progressLabels = [];});
+    await page.evaluate(() => {window.progressLabels = []; window.progressChanges = [];});
     await page.locator('#export').click();
     if (name === 'pdf-pages') {
       await page.waitForFunction(() => document.querySelector('#export .button-label').textContent === '1 / 2');
@@ -69,6 +74,17 @@ for (const locale of ['ja-JP', 'en-US']) test(`保存ボタンは画像・PDF・
         const [completed, total] = label.split(' / ').map(Number);
         return Number.isInteger(completed) && completed <= total;
       }));
+    }
+    if (name === 'mp4') {
+      const changes = await page.evaluate(() => window.progressChanges);
+      const titles = changes.filter(([key, value]) => key === 'title' && /^\d+%/.test(value)).map(([, value]) => value);
+      const labels = changes.filter(([key]) => key === 'aria-label').map(([, value]) => value);
+      assert.ok(labels.some(value => /準備しています.*1 \/ 1|Preparing files.*1 \/ 1/.test(value)));
+      assert.ok(labels.some(value => /保存しています|Saving files/.test(value)), '割合が同じでも保存開始を伝える');
+      // The initial display and the transition to saving can repeat a percentage.
+      const middle = titles.filter(value => value !== titles[0] && value !== titles.at(-1));
+      assert.ok(middle.length > 1);
+      assert.deepEqual(middle, [...new Set(middle)], '同じ進捗の受信で保存ボタンの説明を書き直さない');
     }
     if (percentage) {
       const values = labels.map(Number.parseFloat);
