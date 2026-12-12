@@ -190,3 +190,52 @@ for (const change of ['push', 'replace', 'back', 'forward', 'hash', 'pagehide'])
   assert.equal(await page.evaluate(() => window.normalClicks), 1);
   assert.equal(await page.evaluate(() => window.messages.length), 1);
 });
+
+test("keyboard collection announces actions and uses distinct outlines in forced colors", async t => {
+  const source = await readFile(new URL("../dist/extension/app/content/collection-mode.js", import.meta.url), "utf8");
+  const browser = await launchBrowser(t);
+  for (const locale of ["ja", "en"]) {
+    const labels = JSON.parse(await readFile(new URL("../_locales/" + locale + "/messages.json", import.meta.url), "utf8"));
+    const page = await browser.newPage({forcedColors: "active", reducedMotion: "reduce"});
+    await page.setContent('<a href="https://example.test/link" aria-label="Reader">Go</a>');
+    await page.evaluate(async ({source, labels}) => {
+      window.clicks = [];
+      const port = {
+        onMessage: {addListener(fn) { window.reply = fn; }},
+        onDisconnect: {addListener(fn) { window.disconnect = fn; }},
+        postMessage(message) { window.clicks.push(message.url); },
+      };
+      Object.defineProperty(window, "chrome", {value: {
+        runtime: {connect: () => port}, i18n: {getMessage: name => labels[name].message},
+      }});
+      const url = URL.createObjectURL(new Blob([source], {type: "text/javascript"}));
+      try { (await import(url)).captureCollectionLinks("keyboard"); }
+      finally { URL.revokeObjectURL(url); }
+    }, {source, labels});
+    const link = page.getByRole("link", {name: "Reader", exact: true});
+    const original = await link.evaluate(a => a.outerHTML);
+    await page.keyboard.press("Tab");
+    const expectAction = async (key, outline) => {
+      await page.waitForFunction(text => document.querySelector('[role=status]')?.textContent === text, labels[key].message);
+      if (outline) assert.equal(await page.locator('[data-harvest-collection-hover]').evaluate(el =>
+        getComputedStyle(el).outlineStyle), outline);
+    };
+    await expectAction("collectionAnalyze", "dashed");
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => window.reply({busy: true}));
+    await expectAction("collectionBusy");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => window.clicks.length), 1);
+    await page.evaluate(() => window.reply({busy: false, pdfUrl: "https://example.test/link", canExport: true}));
+    await expectAction("collectionSave", "double");
+    await page.evaluate(() => window.reply({canExport: false}));
+    await expectAction("collectionSelect", "solid");
+    await page.evaluate(() => window.reply({canExport: true}));
+    await page.keyboard.press("Enter");
+    assert.equal(await page.evaluate(() => window.clicks.length), 2);
+    await page.evaluate(() => window.disconnect());
+    assert.equal(await link.evaluate(a => a.outerHTML), original);
+    assert.equal(await page.locator('[role=status],[data-harvest-collection-hover],[data-harvest-collection-marker]').count(), 0);
+    await page.close();
+  }
+});

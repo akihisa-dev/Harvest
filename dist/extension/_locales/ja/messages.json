@@ -5,6 +5,18 @@
   "extensionDescription": {
     "message": "Webページから画像や動画を集め、保存したい項目と順番を選んで端末に保存できます。"
   },
+  "collectionAnalyze": {
+    "message": "Harvestでリンク先を解析します。"
+  },
+  "collectionSave": {
+    "message": "Harvestで選択した項目を保存します。"
+  },
+  "collectionSelect": {
+    "message": "保存する項目をHarvestのパネルで選択してください。"
+  },
+  "collectionBusy": {
+    "message": "Harvestで処理中です。"
+  },
   "openHarvest": {
     "message": "Harvestを開く"
   }

@@ -248,7 +248,7 @@ test("切断後はリスナーを除去して遷移を復元する", () => {
     captureCollectionLinks("test-session");
     fixture.disconnect();
     assert.deepEqual(fixture.removed.map(listener => listener.type).sort(),
-      ["click", "pointermove", "pointerout", "scroll", "load", "transitionend", "animationend"].sort());
+      ["click", "focusin", "focusout", "pointermove", "pointerout", "scroll", "load", "transitionend", "animationend"].sort());
     assert.equal(fixture.glow.removed, true);
     assert.equal(fixture.observer.disconnected, true);
     assert.equal(fixture.removed[0].type, "click");

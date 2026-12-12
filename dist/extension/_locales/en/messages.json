@@ -5,6 +5,18 @@
   "extensionDescription": {
     "message": "Collect images and videos from web pages, choose the items and their order, and save them to your device."
   },
+  "collectionAnalyze": {
+    "message": "Analyze this link in Harvest."
+  },
+  "collectionSave": {
+    "message": "Save the selected items in Harvest."
+  },
+  "collectionSelect": {
+    "message": "Select items to save in the Harvest panel."
+  },
+  "collectionBusy": {
+    "message": "Harvest is busy."
+  },
   "openHarvest": {
     "message": "Open Harvest"
   }

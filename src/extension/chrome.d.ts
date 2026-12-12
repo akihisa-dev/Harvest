@@ -31,6 +31,7 @@ declare const chrome: {
   };
   i18n: {
     getUILanguage(): string;
+    getMessage(name: string): string;
   };
   sidePanel: {
     setPanelBehavior(behavior: {openPanelOnActionClick: boolean}): Promise<void>;

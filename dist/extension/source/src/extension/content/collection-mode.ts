@@ -16,6 +16,8 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
   type HoverState = {anchor: HTMLAnchorElement; url: URL; target: Element; modifier: boolean};
   type PersistentGlow = {url: string; anchor: HTMLAnchorElement; overlay: HTMLElement; clip?: HTMLElement};
   let lastHover: HoverState | null = null;
+  let focusedLink: HTMLAnchorElement | null = null;
+  let focusStatus: HTMLElement | null = null;
   const pendingClicks = new Map<string, Set<Element>>();
   const analyzedLinks = new Map<string, Set<Element>>();
   const markedTargets = new Map<Element, PersistentGlow>();
@@ -129,8 +131,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     }
     redrawMarkedTargets();
     syncScrollRoots();
-    if (busy) hideGlow();
-    else redrawHover();
+    redrawHover();
   };
 
   const glow = document.createElement("div");
@@ -213,7 +214,17 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
 
   const cyanGlow = "inset 0 0 0 3px rgba(125,235,255,.95),0 0 0 2px rgba(125,235,255,.9),0 0 12px 5px rgba(70,210,255,.7),0 0 26px 8px rgba(70,210,255,.35)";
   const goldGlow = "inset 0 0 0 4px rgba(255,235,140,1),0 0 0 3px rgba(255,205,65,1),0 0 16px 7px rgba(255,190,40,.9),0 0 34px 12px rgba(255,170,20,.55)";
-  const desiredGlow = (url: string): string => canExport && url === pdfUrl ? goldGlow : cyanGlow;
+  const actionFor = (url: string): string => url !== pdfUrl ? "collectionAnalyze"
+    : canExport ? "collectionSave" : "collectionSelect";
+  const decorate = (overlay: HTMLElement, url: string): void => {
+    const action = actionFor(url);
+    const save = action === "collectionSave";
+    overlay.style.boxShadow = save ? goldGlow : cyanGlow;
+    // Unlike shadows, the line style survives forced colors.
+    overlay.style.outline = save ? "4px double #825300"
+      : action === "collectionSelect" ? "2px solid #075b71" : "2px dashed #075b71";
+    overlay.style.outlineOffset = save ? "-4px" : "-2px";
+  };
 
   const positionGlow = (target: Element, overlay: HTMLElement): void => {
     const rect = target.getBoundingClientRect();
@@ -306,7 +317,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
       state.url = url;
       state.anchor = anchor;
     }
-    state.overlay.style.boxShadow = desiredGlow(url);
+    decorate(state.overlay, url);
     positionMarkedGlow(target, state);
     syncScrollRoots();
   };
@@ -320,12 +331,12 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
       state.overlay.style.transition = prefersReducedMotion()
         ? "none"
         : "opacity 180ms cubic-bezier(.2,.75,.25,1),transform 180ms cubic-bezier(.2,.75,.25,1),box-shadow 180ms ease";
-      state.overlay.style.boxShadow = desiredGlow(state.url);
+      decorate(state.overlay, state.url);
       positionMarkedGlow(target, state);
     }
   };
 
-  const findLink = (event: MouseEvent): {anchor: HTMLAnchorElement; url: URL} | null => {
+  const findLink = (event: Event): {anchor: HTMLAnchorElement; url: URL} | null => {
     const anchor = event.composedPath().find((node): node is HTMLAnchorElement => {
       if (!node || typeof node !== "object") return false;
       const element = node as Element;
@@ -334,6 +345,29 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     if (!anchor) return null;
     const url = resolveLinkUrl(anchor);
     return url ? {anchor, url} : null;
+  };
+
+  const onFocus = (event: FocusEvent): void => {
+    const link = findLink(event);
+    if (!link || !link.anchor.matches(":focus-visible")) return;
+    focusedLink = link.anchor;
+    lastHover = null;
+    // Announce actions without mutating the page's link names, descriptions or URLs.
+    if (!focusStatus) {
+      focusStatus = document.createElement("span");
+      focusStatus.setAttribute("role", "status");
+      focusStatus.setAttribute("aria-live", "polite");
+      focusStatus.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none;";
+      overlayElements.add(focusStatus);
+      document.documentElement.append(focusStatus);
+    }
+    scheduleRedraw();
+  };
+  const onBlur = (): void => {
+    if (!focusedLink) return;
+    focusedLink = null;
+    if (focusStatus) focusStatus.textContent = "";
+    if (!lastHover) hideGlow();
   };
 
   const onHover = (event: MouseEvent): void => {
@@ -373,7 +407,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
         : "opacity 160ms cubic-bezier(.2,.75,.25,1),transform 160ms cubic-bezier(.2,.75,.25,1),box-shadow 160ms ease";
       glow.style.opacity = "1";
       glow.style.transform = "scale(1)";
-      glow.style.boxShadow = desiredGlow(url.href);
+      decorate(glow, url.href);
       positionGlow(target, glow);
       return;
     }
@@ -396,7 +430,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     }
     hovered = target;
     visualTarget = target;
-    glow.style.boxShadow = desiredGlow(url.href);
+    decorate(glow, url.href);
     positionGlow(target, glow);
     glow.style.display = "block";
     if (prefersReducedMotion()) {
@@ -415,6 +449,19 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
   };
 
   const redrawHover = (): void => {
+    if (focusedLink && focusStatus) {
+      const url = focusedLink.isConnected ? resolveLinkUrl(focusedLink) : null;
+      if (!url) onBlur();
+      else {
+        const label = chrome.i18n?.getMessage?.(busy ? "collectionBusy" : actionFor(url.href)) ?? "";
+        if (focusStatus.textContent !== label) focusStatus.textContent = label;
+        if (!lastHover && !busy) {
+          drawHover({anchor: focusedLink, target: focusedLink, url, modifier: false});
+          return;
+        }
+      }
+    }
+    if (busy) { hideGlow(); return; }
     if (!lastHover) return;
     const url = resolveLinkUrl(lastHover.anchor);
     if (!url || !lastHover.anchor.isConnected || !lastHover.target.isConnected) {
@@ -538,6 +585,11 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     resizeObserver?.disconnect();
     document.fonts?.removeEventListener("loadingdone", scheduleRedraw);
     document.removeEventListener("click", onClick, true);
+    document.removeEventListener("focusin", onFocus, true);
+    document.removeEventListener("focusout", onBlur, true);
+    focusStatus?.remove();
+    focusStatus = null;
+    focusedLink = null;
     document.removeEventListener("pointermove", onHover, true);
     document.removeEventListener("pointerout", onLeave, true);
     document.removeEventListener("scroll", onScroll, true);
@@ -563,6 +615,8 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
   window.addEventListener("pagehide", onPageHide);
   // Fallback for History API changes on browsers without Navigation events.
   navigationTimer = window.setInterval?.(onPageChange, 250);
+  document.addEventListener("focusin", onFocus, true);
+  document.addEventListener("focusout", onBlur, true);
   document.addEventListener("click", onClick, true);
   document.addEventListener("pointermove", onHover, true);
   document.addEventListener("pointerout", onLeave, true);
