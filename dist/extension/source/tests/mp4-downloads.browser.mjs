@@ -88,6 +88,7 @@ for (const mode of ['rejected', 'interrupted', 'abort', 'pending-abort']) test(`
   }, {mode, port: server.address().port});
   await page.locator('#scan').click();
   await page.waitForFunction(() => (document.querySelector('#scan').dataset.scanning === "false" && !document.querySelector('#scan').disabled));
+  await page.locator('#viewer-toggle').click();
   await page.locator('#export').click();
   if (mode !== 'rejected') {
     await page.waitForFunction(() => window.waitingId !== undefined);
@@ -101,6 +102,10 @@ for (const mode of ['rejected', 'interrupted', 'abort', 'pending-abort']) test(`
   }
   await page.waitForFunction(() => document.querySelector('#export').textContent === '失敗分を再試行');
   assert.notEqual(await page.locator('#status').getAttribute('data-state'), 'success');
+  const failed = mode === 'rejected' || mode === 'interrupted';
+  assert.equal(await page.locator('#viewer').isVisible(), !failed, '利用者の中止ではビューを保持する');
+  assert.equal(await page.locator('#failures').isVisible(), failed);
+  assert.equal(await page.locator('#failed-images li').count(), 2);
   assert.deepEqual((await readdir(downloads)).filter(name => name.endsWith('.mp4')), ['retry_001.mp4']);
   await page.locator('#export').click();
   await page.waitForFunction(() => document.querySelector('#status').dataset.state === 'success');

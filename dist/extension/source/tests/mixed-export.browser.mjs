@@ -39,3 +39,26 @@ test('GIF分類URLのPNG/JPEGは全形式で拒否し、未知imageの実GIFは�
  }
  await scan(['/unknown'],'unknown-gif');assert.deepEqual((await saved('pdf')).bytes,animatedGif);
 });
+
+test('ビュアーでのPDFとZIPの保存拒否後は失敗一覧へ戻り、そのまま再試行できる', async t => {
+ const {page, scan, saved, failed} = await animationPanel(t, new Map([
+  ['/red.png', [redPng, 'image/png']], ['/blue.png', [bluePng, 'image/png']],
+ ]));
+ for (const format of ['pdf', 'original']) {
+  await scan(['/red.png', '/blue.png'], 'viewer-' + format);
+  await page.locator('#export-format-' + format).check();
+  await page.locator('#viewer-toggle').click();
+  await page.evaluate(() => {
+   const download = chrome.downloads.download;
+   chrome.downloads.download = async () => {
+    chrome.downloads.download = download;
+    throw new Error('Rejected');
+   };
+  });
+  assert.match(await failed(), /保存できませんでした/);
+  assert.equal(await page.locator('#failures').isVisible(), true);
+  assert.equal(await page.locator('#failed-images li').count(), 2);
+  assert.equal(await page.locator('#viewer').isVisible(), false);
+  assert.equal((await saved(format)).filename.endsWith(format === 'pdf' ? '.pdf' : '.zip'), true);
+ }
+});

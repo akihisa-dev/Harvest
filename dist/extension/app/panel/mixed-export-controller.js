@@ -192,8 +192,11 @@ export function createMixedExportController(options) {
                     catch (error) {
                         if (run.stopped)
                             return;
-                        if (work.savingStarted)
+                        if (work.savingStarted) {
                             markUnsaved(work);
+                            if (work.failed.size)
+                                options.onCloseViewer();
+                        }
                         else if (work.prepared.size === work.selected.length)
                             work.assemblyFailed = true;
                         if (error instanceof ImageArchiveLimitError) {

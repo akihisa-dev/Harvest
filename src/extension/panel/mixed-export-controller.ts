@@ -157,8 +157,10 @@ export function createMixedExportController(options: MixedExportControllerOption
             run.complete();
           } catch (error) {
             if (run.stopped) return;
-            if (work.savingStarted) markUnsaved(work);
-            else if (work.prepared.size === work.selected.length) work.assemblyFailed = true;
+            if (work.savingStarted) {
+              markUnsaved(work);
+              if (work.failed.size) options.onCloseViewer();
+            } else if (work.prepared.size === work.selected.length) work.assemblyFailed = true;
             if (error instanceof ImageArchiveLimitError) {work.prepared.clear();work.failed.clear();operation.clear();}
             run.reportStatus(error instanceof Error ? localizeErrorMessage(error.message,"errorFileSave",true) : t("errorFileSave"),"error");
           }
