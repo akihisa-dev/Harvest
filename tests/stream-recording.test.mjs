@@ -252,6 +252,62 @@ test('権限確認中の中止はダウンロードを開始せず、通信も�
   assert.equal(requestSignal.aborted, true);assert.equal(fake.starts.length, 0);
 });
 
+function singleRecordingController(item) {
+  return createMixedExportController({
+    getSelectedItems: () => [item], getZipFilename: () => 'meeting.zip', getPdfFilename: () => 'meeting.pdf',
+    isBusy: () => false, isDisposed: () => false, onBusyChange() {}, onCloseViewer() {},
+    onClearSourceUrl() {}, onScrollToFailures() {}, onStatus() {},
+  });
+}
+
+test('録画1件の保存確認は1回で、拒否後の再試行では最新の容量と照合する', async t => {
+  const fake = chromeApi(t), requests = [];
+  const item = {url, sourcePage: pageUrl, selected: true, kind: 'video', stream: {pageUrl, bytes}};
+  const controller = singleRecordingController(item);
+  const settings = {imageFormat: 'original', videoFormat: 'recommend', includeSourcePage: false};
+  let status = 403;
+  t.mock.method(globalThis, 'fetch', async (target, options) => {
+    requests.push([target, options.method ?? 'GET', options.headers?.Range]);
+    if (options.method === 'HEAD') return new Response(null, {status, headers: {'content-type': 'video/mp4', 'content-length': '9876'}});
+    return new Response(null, {status: 206, headers: {'content-type': 'video/mp4', 'content-range': 'bytes 0-0/1234'}});
+  });
+  await controller.export(settings);
+  assert.equal(fake.starts.length, 0);
+  assert.match(controller.pending.failed.get(item), /HTTP 403/);
+  assert.ok(!controller.pending.savingStarted);
+  status = 405;
+  const retry = controller.export(settings);
+  await tick();
+  const probe = [url, 'HEAD', undefined];
+  assert.deepEqual(requests, [probe, probe, [url, 'GET', 'bytes=0-0']]);
+  assert.equal(fake.starts.length, 1);
+  fake.finish(1, 'complete', {fileSize: bytes});
+  await retry;
+  assert.equal(controller.pending.failed.size, 1, '解析時の容量に一致しても保存直前の容量と異なれば失敗');
+  status = 200;
+  const final = controller.export(settings);
+  await tick();
+  assert.deepEqual(requests, [probe, probe, [url, 'GET', 'bytes=0-0'], probe]);
+  assert.equal(fake.starts.length, 2);
+  fake.finish(2, 'complete', {fileSize: 9876});
+  await final;
+  assert.equal(controller.pending, null);
+});
+
+test('録画1件の確認中に中止したら遅い成功応答でも転送や再試行状態を残さない', async t => {
+  const fake = chromeApi(t), gate = Promise.withResolvers();
+  const calls = head(t, () => gate.promise);
+  const controller = singleRecordingController({url, sourcePage: pageUrl, selected: true, kind: 'video', stream: {pageUrl, bytes}});
+  const saving = controller.export({imageFormat: 'original', videoFormat: 'original', includeSourcePage: false});
+  await tick();
+  controller.abort();
+  assert.equal(calls[0].options.signal.aborted, true);
+  gate.resolve(new Response(null, {headers: {'content-type': 'video/mp4'}}));
+  await saving;
+  assert.equal(fake.starts.length, 0);
+  assert.equal(controller.pending, null);
+});
+
 for (const format of ['mp4', 'recommend', 'original']) test(`長い録画の${format}保存を中止後、Chromeで未保存分だけ再試行する`, async t => {
   const calls = head(t), fake = chromeApi(t);
   install(t, 'document', {documentElement: {setAttribute() {}}, body: {dataset: {}}, querySelectorAll: () => []});
@@ -262,12 +318,15 @@ for (const format of ['mp4', 'recommend', 'original']) test(`長い録画の${fo
   t.mock.method(URL, 'createObjectURL', () => {throw new Error('Long recordings must not become Blobs');});
   const settings = {imageFormat: 'original', videoFormat: format, includeSourcePage: false};
   const first = controller.export(settings);await tick();
+  assert.equal(calls.length, 3, '2件の事前確認と1件目の直前確認');
   assert.equal(fake.starts[0].url, url);fake.finish(1, 'complete');await tick();
+  assert.equal(calls.length, 4, '2件目の直前にも再確認');
   assert.equal(fake.starts.length, 2);controller.abort();await first;
   assert.deepEqual(fake.cancelled, [2]);assert.equal(completed, 0);
   const retry = controller.export(settings);await tick();fake.finish(3, 'complete');await retry;
   assert.equal(completed, 1);assert.equal(controller.pending, null);
   assert.deepEqual(fake.starts.map(item => item.filename), ['会議_001.mp4', '会議_002.mp4', '会議_002.mp4']);
+  assert.equal(calls.length, 5, '未保存の残り1件は再試行時に1回だけ確認');
   assert.ok(calls.every(call => call.options.method === 'HEAD'));
 });
 

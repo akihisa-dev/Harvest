@@ -65,6 +65,10 @@ export function createMixedExportController(options) {
                         lastPercent = Math.max(lastPercent, Math.min(99, Math.floor(90 + 9 * fraction)));
                         return `${lastPercent}%`;
                     };
+                    const reportFailedItems = () => {
+                        options.onCloseViewer();
+                        run.reportStatus(t("fileFailedSummary", { count: work.failed.size, plural: formatPlural(work.failed.size) }), "error");
+                    };
                     let currentItem;
                     // Cancellation retains earlier saves. Error reporting follows only this attempt.
                     let savingThisAttempt = false;
@@ -104,12 +108,16 @@ export function createMixedExportController(options) {
                             };
                             work.failed.clear();
                             const remaining = work.selected.filter(item => !work.saved.has(item));
+                            const single = remaining.length === 1;
                             for (const [index, item] of remaining.entries()) {
                                 if (run.stopped)
                                     return;
                                 try {
                                     if (!isStreamRecording(item.stream, item.url))
                                         throw new Error("録画ファイルを特定できません。Streamの録画再生ページを開いて解析してください。");
+                                    // Only a batch needs a separate permission check before the first transfer.
+                                    if (single)
+                                        continue;
                                     await inspectStreamRecording(item.stream.pageUrl, run.signal);
                                     run.reportPreparation(index + 1, remaining.length);
                                 }
@@ -120,8 +128,7 @@ export function createMixedExportController(options) {
                                 }
                             }
                             if (work.failed.size) {
-                                options.onCloseViewer();
-                                run.reportStatus(t("fileFailedSummary", { count: work.failed.size, plural: formatPlural(work.failed.size) }), "error");
+                                reportFailedItems();
                                 return;
                             }
                             for (const [index, item] of work.selected.entries()) {
@@ -130,15 +137,24 @@ export function createMixedExportController(options) {
                                 if (work.saved.has(item))
                                     continue;
                                 const filename = individualFilename(options.getZipFilename(), indexedExportFilename(index, work.selected.length, "mp4"), work.selected.length);
-                                startSaving();
-                                reportDownload(0);
                                 currentItem = item;
+                                const begin = () => {
+                                    if (single) {
+                                        run.reportPreparation(1, 1);
+                                        if (run.stopped)
+                                            throw new DOMException("Aborted", "AbortError");
+                                    }
+                                    startSaving();
+                                    reportDownload(0);
+                                };
+                                if (!single)
+                                    begin();
                                 await downloadManagedRecording(item.stream, filename, run.signal, reportDownload, available => {
                                     if (available)
                                         reportDownload(0);
                                     else
                                         run.reportStatus(t("checkDownload"), "info");
-                                });
+                                }, single ? begin : undefined);
                                 work.saved.add(item);
                                 reportDownload(0);
                             }
@@ -149,8 +165,7 @@ export function createMixedExportController(options) {
                         if (run.stopped)
                             return;
                         if (work.failed.size) {
-                            options.onCloseViewer();
-                            run.reportStatus(t("fileFailedSummary", { count: work.failed.size, plural: formatPlural(work.failed.size) }), "error");
+                            reportFailedItems();
                             return;
                         }
                         const pages = [], entries = [];
@@ -227,6 +242,12 @@ export function createMixedExportController(options) {
                         }
                         if (run.stopped)
                             return;
+                        if (currentItem && !savingThisAttempt) {
+                            // A single recording's final check is also its preparation step.
+                            work.failed.set(currentItem, error instanceof Error ? error.message : t("errorFileSave"));
+                            reportFailedItems();
+                            return;
+                        }
                         if (savingThisAttempt) {
                             markUnsaved(work);
                             if (work.failed.size)

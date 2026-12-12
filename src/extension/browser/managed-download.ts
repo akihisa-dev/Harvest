@@ -44,9 +44,11 @@ export async function downloadManagedBlob(blob: Blob, filename: string, signal: 
 
 /** Chrome streams the authorized original to disk; no Blob or file-size/time ceiling. */
 export async function downloadManagedRecording(recording: StreamRecording, filename: string, signal: AbortSignal,
-  onProgress?: (fraction: number) => void, onAvailability?: (available: boolean) => void): Promise<void> {
+  onProgress?: (fraction: number) => void, onAvailability?: (available: boolean) => void, onReady?: () => void): Promise<void> {
   const current = await inspectStreamRecording(recording.pageUrl, signal);
   const url = streamDownloadUrl(current.pageUrl)!;
+  signal.throwIfAborted();
+  onReady?.();
   await downloadManagedUrl(url, filename, signal, item => {
     // An expired login can return a successful HTML download. Never call that a saved recording.
     if (item.mime && !["video/mp4", "application/octet-stream"].includes(item.mime.toLowerCase())) throw new Error(streamAccessError);
