@@ -92,6 +92,17 @@ export function createViewerController(options: ViewerControllerOptions): Viewer
     updateTransform();
   }
 
+  function constrainPan(rect: DOMRect): void {
+    const {naturalWidth: width, naturalHeight: height} = elements.image;
+    const scale = width > 0 && height > 0 ? Math.min(rect.width / width, rect.height / height) * zoom : 0;
+    // Permit dragging beyond the fitted edge, keeping at least half of the
+    // smaller extent (image or viewport) in view along each axis.
+    const limitX = Math.max(rect.width, scale ? width * scale : 0) / 2;
+    const limitY = Math.max(rect.height, scale ? height * scale : 0) / 2;
+    panX = Math.max(-limitX, Math.min(limitX, panX));
+    panY = Math.max(-limitY, Math.min(limitY, panY));
+  }
+
   function zoomBy(factor: number, clientX?: number, clientY?: number): void {
     if (!open || !currentUrl) return;
     const nextZoom = Math.min(8, Math.max(1, zoom * factor));
@@ -107,7 +118,7 @@ export function createViewerController(options: ViewerControllerOptions): Viewer
       stopPan();
       panX = 0;
       panY = 0;
-    }
+    } else constrainPan(rect);
     updateTransform();
   }
 
@@ -305,6 +316,7 @@ export function createViewerController(options: ViewerControllerOptions): Viewer
     panY += event.clientY - pointer.y;
     pointer.x = event.clientX;
     pointer.y = event.clientY;
+    constrainPan(elements.stage.getBoundingClientRect());
     updateTransform();
   });
   const endPan = (event: PointerEvent): void => {

@@ -475,3 +475,37 @@ test("viewer boundary navigation moves focus to the enabled direction", async t 
   await page.locator("#next").evaluate(button => button.click());
   assert.equal(await page.evaluate(() => document.activeElement.id), "zoom-in");
 });
+
+test("long drags keep the fitted image visible on both axes and allow immediate reversal", async t => {
+  const {url} = await serve(t), browser = await launchBrowser(t);
+  const page = await browser.newPage({reducedMotion: "reduce"});
+  await page.goto(url);
+  await page.waitForFunction(() => window.__viewerReady && document.querySelector("#image").naturalWidth);
+  const stage = page.locator("#stage");
+  for (const [width, height] of [[212, 419], [419, 212]]) {
+    await stage.evaluate((element, [w, h]) => {
+      element.style.width = w + "px";
+      element.style.height = h + "px";
+      element.tabIndex = 0;
+    }, [width, height]);
+    await page.locator("#zoom-in").click();
+    const box = await stage.boundingBox();
+    await page.mouse.move(box.x + width - 3, box.y + height - 3);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 3, box.y + 3);
+    const pan = () => page.locator("#image").evaluate(image => {
+      const m = new DOMMatrix(image.style.transform);
+      return [m.e, m.f];
+    });
+    const [x, y] = await pan();
+    const fitted = Math.min(width, height) * 1.25;
+    assert.ok(x < 0 && x + fitted / 2 > -width / 2);
+    assert.ok(y < 0 && y + fitted / 2 > -height / 2);
+    await page.mouse.move(box.x + 13, box.y + 13);
+    assert.deepEqual(await pan(), [x + 10, y + 10]);
+    await page.mouse.up();
+    await stage.press("Home");
+    assert.deepEqual(await pan(), [0, 0]);
+    await page.locator("#zoom-reset").click();
+  }
+});
