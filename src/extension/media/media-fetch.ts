@@ -1,9 +1,7 @@
-import {MAX_MEDIA_BYTES} from "../../core/media-limits.js";
-import {validateOriginalMedia} from "./original-media-validation.js";
+import {readValidatedOriginal} from "./original-media-validation.js";
 import {isStreamRecording, isStreamMp4Content, type StreamRecording} from "../../core/stream-recording.js";
-import {mediaTypeMatchesKind, normalizeMediaMimeType, originalMediaType, type ImageItemMediaKind} from "../../core/media-types.js";
-import { checkCancelled, ImageDataError, invalidImage, MAX_IMAGE_BYTES } from "../contracts/image-data-contract.js";
-import { readImageBytes, readMediaBytes } from "./image-response-bytes.js";
+import {normalizeMediaMimeType, originalMediaType, type ImageItemMediaKind} from "../../core/media-types.js";
+import { ImageDataError, invalidImage } from "../contracts/image-data-contract.js";
 import {fetchResponse, type ResponseFetchErrors} from "./response-fetch.js";
 
 export const DEFAULT_MEDIA_TIMEOUT_MS = 120_000;
@@ -59,20 +57,10 @@ export async function fetchOriginalMedia(
   options: OriginalMediaOptions = {},
 ): Promise<Blob> {
   if (options.stream && (kind !== "video" || !isStreamRecording(options.stream, url))) throw invalidImage("メディアの形式を確認できませんでした。");
-  return fetchResponse(url, {...options, ...(options.stream ? {sourcePage: options.stream.pageUrl} : {}), timeoutMs: options.timeoutMs ?? DEFAULT_MEDIA_TIMEOUT_MS}, mediaFetchErrors, async (response, {sourceSignal, signal}) => {
+  return fetchResponse(url, {...options, ...(options.stream ? {sourcePage: options.stream.pageUrl} : {}), timeoutMs: options.timeoutMs ?? DEFAULT_MEDIA_TIMEOUT_MS}, mediaFetchErrors, async (response, {signal}) => {
     const contentType = response.headers.get("content-type") ?? "";
     if (options.stream && (response.status !== 200 || !isStreamMp4Content(contentType, response.headers.get("content-disposition")))) throw invalidImage("メディアの形式を確認できませんでした。");
     const normalizedType = options.stream ? "video/mp4" : normalizeMediaMimeType(contentType);
-    const mediaType = originalMediaType(normalizedType);
-    if (!mediaType || !mediaTypeMatchesKind(kind, mediaType.kind)) {
-      throw invalidImage("メディアの形式を確認できませんでした。");
-    }
-
-    const bytes = await (kind === "video" ? readMediaBytes(response, MAX_MEDIA_BYTES, options.onProgress) : readImageBytes(response, MAX_IMAGE_BYTES, options.onProgress));
-    checkCancelled(sourceSignal);
-    if (!mediaType.matches(bytes)) throw invalidImage("メディアの種類とデータが一致しません。");
-    const blob = new Blob([bytes.buffer as ArrayBuffer], {type: normalizedType});
-    await validateOriginalMedia(blob, signal);
-    return blob;
+    return readValidatedOriginal(response, kind, normalizedType, signal, options.onProgress);
   });
 }

@@ -10,16 +10,16 @@ function contentLength(response: Response): number | undefined {
 }
 
 /** Read an image response with a hard byte ceiling; the optional limit can only tighten it. */
-export async function readImageBytes(response: Response, requestedLimit = MAX_IMAGE_BYTES, onProgress?: (fraction: number) => void): Promise<Uint8Array> {
+export async function readImageBytes(response: Response, requestedLimit = MAX_IMAGE_BYTES, onProgress?: (fraction: number) => void): Promise<Uint8Array<ArrayBuffer>> {
   return readBoundedBytes(response, requestedLimit, MAX_IMAGE_BYTES, onProgress);
 }
 
 /** Read encoded video/audio using its own ceiling, without relaxing image limits. */
-export function readMediaBytes(response: Response, requestedLimit = MAX_MEDIA_BYTES, onProgress?: (fraction: number) => void): Promise<Uint8Array> {
+export function readMediaBytes(response: Response, requestedLimit = MAX_MEDIA_BYTES, onProgress?: (fraction: number) => void): Promise<Uint8Array<ArrayBuffer>> {
   return readBoundedBytes(response, requestedLimit, MAX_MEDIA_BYTES, onProgress);
 }
 
-async function readBoundedBytes(response: Response, requestedLimit: number, ceiling: number, onProgress?: (fraction: number) => void): Promise<Uint8Array> {
+async function readBoundedBytes(response: Response, requestedLimit: number, ceiling: number, onProgress?: (fraction: number) => void): Promise<Uint8Array<ArrayBuffer>> {
   if (!Number.isSafeInteger(requestedLimit) || requestedLimit <= 0) {
     throw new RangeError("requestedLimit must be a positive safe integer.");
   }

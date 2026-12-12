@@ -201,7 +201,15 @@ test('動画と単体画像を直接保存し、複数画像はZIPへ保存す�
     await page.waitForFunction(() => document.querySelector('#export').dataset.saving === 'false');
     return entries;
   };
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    const {EncodedPacketSink} = await import('/app/vendor/mediabunny/index.js');
+    const first = EncodedPacketSink.prototype.getFirstPacket;
+    window.mp4Validations = 0;
+    EncodedPacketSink.prototype.getFirstPacket = function(options) {
+      if (options?.metadataOnly) window.mp4Validations++;
+      return first.call(this, options);
+    };
+    window.restorePacketReader = () => { EncodedPacketSink.prototype.getFirstPacket = first; };
     window.mp4ValidationReads = 0;
     window.originalBlobRead = Blob.prototype.arrayBuffer;
     Blob.prototype.arrayBuffer = function() {
@@ -211,8 +219,9 @@ test('動画と単体画像を直接保存し、複数画像はZIPへ保存す�
   });
   await scan([], [{url: movie,kind:'video'}]);
   const videos = await save('mp4');
-  assert.equal(await page.evaluate(() => window.mp4ValidationReads), 1, 'MP4保存では同じBlobの完全性検査を1回だけ行う');
-  await page.evaluate(() => { Blob.prototype.arrayBuffer = window.originalBlobRead; });
+  assert.equal(await page.evaluate(() => window.mp4Validations), 1, 'MP4保存では同じBlobの完全性検査を1回だけ行う');
+  assert.equal(await page.evaluate(() => window.mp4ValidationReads), 0, '取得済みのMP4を検査用に読み直さない');
+  await page.evaluate(() => { window.restorePacketReader(); Blob.prototype.arrayBuffer = window.originalBlobRead; });
   assert.deepEqual(videos.map(e => e.name), ['001.mp4']);
   assert.deepEqual(videos[0].data, mp4);
   // The same merge used by scanTab must produce one download per video.

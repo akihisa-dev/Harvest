@@ -1,24 +1,45 @@
-import { normalizeMediaMimeType } from "../../core/media-types.js";
+import { mediaTypeMatchesKind, normalizeMediaMimeType, originalMediaType } from "../../core/media-types.js";
 import { BufferSource, EncodedPacketSink, Input, MP4 } from "../vendor/mediabunny/index.js";
 import { hasCompleteGif, hasCompleteMp4Boxes } from "../../core/original-media-structure.js";
 import { indexMediaRanges } from "../../core/iso-media-ranges.js";
 import { inspectJpegStructure } from "../../core/jpeg.js";
 import { hasCompletePng } from "../../core/original-image-structure.js";
+import { readImageBytes, readMediaBytes } from "./image-response-bytes.js";
 import { validateWebm } from "./webm-validation.js";
 import { inspectWebpAnimation } from "../../core/webp-animation.js";
 import { validateIsoImage } from "./iso-image-validation.js";
 import { checkCancelled, invalidImage } from "../contracts/image-data-contract.js";
 // Blob bytes are immutable. Remember only completed successes by weak identity.
 const validatedMedia = new WeakSet();
+/** Keep the exact bytes used for validation private until their immutable Blob is ready. */
+export async function readValidatedOriginal(response, kind, mimeType, signal, onProgress) {
+    const mediaType = originalMediaType(mimeType);
+    if (!mediaType || !mediaTypeMatchesKind(kind, mediaType.kind)) {
+        throw invalidImage("メディアの形式を確認できませんでした。");
+    }
+    const read = kind === "video" ? readMediaBytes : readImageBytes;
+    const bytes = await read(response, undefined, onProgress);
+    checkCancelled(signal);
+    if (!mediaType.matches(bytes))
+        throw invalidImage("メディアの種類とデータが一致しません。");
+    // Stream chunks are joined in a fresh buffer. A body-less adapter might
+    // retain its arrayBuffer(), so inspect the immutable snapshot in that case.
+    const blob = new Blob([bytes], { type: mimeType });
+    await inspectOriginalMedia(blob, signal, response.body ? bytes : undefined);
+    return blob;
+}
+export function validateOriginalMedia(blob, signal) {
+    return inspectOriginalMedia(blob, signal);
+}
 /** Inspect structure and declared samples without codec support requirements or re-encoding. */
-export async function validateOriginalMedia(blob, signal) {
+async function inspectOriginalMedia(blob, signal, received) {
     const mimeType = normalizeMediaMimeType(blob.type);
     if (!["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/heic", "image/heif", "video/mp4", "video/webm"].includes(mimeType))
         return;
     checkCancelled(signal);
     if (validatedMedia.has(blob))
         return;
-    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const bytes = received ?? new Uint8Array(await blob.arrayBuffer());
     checkCancelled(signal);
     const invalid = () => invalidImage("メディアのデータが不完全または破損しています。");
     if (mimeType !== "video/mp4") {

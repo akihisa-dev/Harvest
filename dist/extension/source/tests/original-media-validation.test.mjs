@@ -57,22 +57,18 @@ test('読み取り失敗と中止を成功として記録せず、同じBlobの�
   }
 });
 
-test('取得からMP4保存準備へ渡す同じBlobは全体読み取りを1回だけ行う', async () => {
-  const previousFetch = globalThis.fetch, previousRead = Blob.prototype.arrayBuffer;
-  let reads = 0;
-  Blob.prototype.arrayBuffer = function() {
-    if (this.type === 'video/mp4') reads++;
-    return previousRead.call(this);
-  };
-  globalThis.fetch = async () => new Response(mp4Bytes, {headers: {'content-type': 'video/mp4'}});
-  try {
-    const blob = await fetchOriginalMedia('https://media.test/valid.mp4', 'video');
-    assert.equal(await prepareMp4(blob), blob);
-    assert.equal(reads, 1);
-  } finally {
-    globalThis.fetch = previousFetch;
-    Blob.prototype.arrayBuffer = previousRead;
-  }
+test('取得時の全サンプルを1度だけ検査し、MP4保存準備までBlobを読み直さない', async t => {
+  const {EncodedPacketSink} = await import('../dist/extension/app/vendor/mediabunny/index.js');
+  const read = t.mock.method(Blob.prototype, 'arrayBuffer');
+  const first = t.mock.method(EncodedPacketSink.prototype, 'getFirstPacket');
+  const next = t.mock.method(EncodedPacketSink.prototype, 'getNextPacket');
+  t.mock.method(globalThis, 'fetch', async () => new Response(mp4Bytes, {headers: {'content-type': 'video/mp4'}}));
+  const blob = await fetchOriginalMedia('https://media.test/valid.mp4', 'video');
+  assert.equal(await prepareMp4(blob), blob);
+  const packets = await Promise.all([...first.mock.calls, ...next.mock.calls].map(call => call.result));
+  assert.deepEqual(packets.filter(packet => packet?.data.byteLength).map(packet => packet.sequenceNumber), [0, 1, 2]);
+  assert.equal(read.mock.callCount(), 0);
+  assert.deepEqual(Buffer.from(await blob.arrayBuffer()), mp4Bytes);
 });
 
 test('最後のサンプル読み取り中の中止も成功として記録しない', async () => {
@@ -157,11 +153,15 @@ for (const [type, kind, bytes] of [
     if (saved) Object.defineProperty(globalThis, 'Worker', saved);
     else delete globalThis.Worker;
   });
-  let mode, finished = 0;
+  const controller = new AbortController();
+  let mode, finished = 0, transferred;
   Object.defineProperty(globalThis, 'Worker', {configurable: true, value: class {
     constructor() { if (mode === 'start') throw new Error('private details'); }
-    postMessage() {
-      if (mode === 'error') this.onerror({message: 'private details'});
+    postMessage(buffer, transfer) {
+      transferred = new Uint8Array(structuredClone(buffer, {transfer}));
+      assert.equal(buffer.byteLength, 0);
+      if (mode === 'cancel') controller.abort();
+      else if (mode === 'error') this.onerror({message: 'private details'});
       else this.onmessage({data: mode === 'invalid' ? 'private details' : mode === 'ok'});
     }
     terminate() { finished++; }
@@ -178,7 +178,22 @@ for (const [type, kind, bytes] of [
   }
   mode = 'corrupt';
   await assert.rejects(fetchItem(), {kind: 'invalid-image'});
+  mode = 'cancel';
+  await assert.rejects(fetchOriginalMedia('https://files.example.test/item', kind, {signal: controller.signal}), {kind: 'cancelled'});
   mode = 'ok';
-  assert.equal((await fetchItem()).size, bytes.length);
-  assert.equal(finished, 4);
+  const blob = await fetchItem();
+  assert.deepEqual([...transferred], [...bytes]);
+  transferred.fill(0);
+  assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())], [...bytes]);
+  assert.equal(finished, 5);
+
+  // An adapter may own its buffer beyond the read. Never detach it in a Worker transfer.
+  const original = Uint8Array.from(bytes);
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true, body: null, headers: new Headers({'content-type': type}), arrayBuffer: async () => original.buffer,
+  }));
+  const copy = await fetchItem();
+  assert.deepEqual([...original], [...bytes]);
+  original.fill(0);
+  assert.deepEqual([...new Uint8Array(await copy.arrayBuffer())], [...bytes]);
 });
