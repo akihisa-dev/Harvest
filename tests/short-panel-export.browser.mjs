@@ -42,38 +42,45 @@ for (const locale of ["ja-JP", "en-US"]) {
     const {page, scan, failed, saved, count} = await animationPanel(t, assets, {
       locale, responseDelayMs: (_request, path) => path === "/red.png" ? 200 : 0,
     });
-    for (const colorScheme of ["light", "dark"]) {
+    for (const [index, [width, height]] of sizes.entries()) {
+      const colorScheme = index % 2 === 0 ? "dark" : "light";
+      const otherScheme = colorScheme === "dark" ? "light" : "dark";
       await page.emulateMedia({colorScheme});
-      for (const [width, height] of sizes) {
-        const label = `${locale} ${colorScheme} ${width}x${height}`;
-        await page.setViewportSize({width, height});
-        assets.set("/wrong.gif", [redPng, "image/png"]);
-        await scan(["/red.png", "/wrong.gif", "/movie.mp4"], "short export");
-        await page.locator("#export-format-pdf").check();
-        await page.locator("#video-export-format-mp4").check();
-        await page.locator("#include-source-page").check();
-        await assertFixedOperations(page, `${label} ready`);
-        const before = await count();
-        await page.locator("#export").click();
-        await page.waitForFunction(() => document.querySelector("#export").dataset.saving === "true");
-        await assertFixedOperations(page, `${label} preparing`);
-        await page.locator("#export").click();
-        await page.waitForFunction(() => document.querySelector("#export").dataset.saving === "false");
-        assert.equal(await count(), before, `${label}: cancel does not save incomplete output`);
-        await assertFixedOperations(page, `${label} canceled`);
-        await failed();
-        await assertFixedOperations(page, `${label} retry offered`);
-        assert.ok(await page.locator("#export").isEnabled(), `${label}: retry is operable`);
-        assets.set("/wrong.gif", [animatedGif, "image/gif"]);
-        const result = await saved("pdf");
-        assert.ok(result.bytes.length >= 4, `${label}: retry produces a saved file`);
-        assert.equal(result.bytes.readUInt32LE(0), 0x04034b50, `${label}: mixed retry output is a ZIP`);
-        assert.equal(await count(), before + 1, `${label}: retry saves once`);
-        await assertFixedOperations(page, `${label} saved`);
-        if (width === 320 && height === 300) {
-          await page.screenshot({path: join(tmpdir(), `harvest-124-export-${locale}-${colorScheme}.png`)});
+      const checkBothSchemes = async state => {
+        // Check both palettes without repeating the download or changing the next action's palette.
+        for (const scheme of [otherScheme, colorScheme]) {
+          await page.emulateMedia({colorScheme: scheme});
+          await assertFixedOperations(page, `${locale} ${scheme} ${width}x${height} ${state}`);
+          if (state === "saved" && width === 320 && height === 300) {
+            await page.screenshot({path: join(tmpdir(), `harvest-124-export-${locale}-${scheme}.png`)});
+          }
         }
-      }
+      };
+      const label = `${locale} ${colorScheme} ${width}x${height}`;
+      await page.setViewportSize({width, height});
+      assets.set("/wrong.gif", [redPng, "image/png"]);
+      await scan(["/red.png", "/wrong.gif", "/movie.mp4"], "short export");
+      await page.locator("#export-format-pdf").check();
+      await page.locator("#video-export-format-mp4").check();
+      await page.locator("#include-source-page").check();
+      await checkBothSchemes('ready');
+      const before = await count();
+      await page.locator("#export").click();
+      await page.waitForFunction(() => document.querySelector("#export").dataset.saving === "true");
+      await checkBothSchemes('preparing');
+      await page.locator("#export").click();
+      await page.waitForFunction(() => document.querySelector("#export").dataset.saving === "false");
+      assert.equal(await count(), before, `${label}: cancel does not save incomplete output`);
+      await checkBothSchemes('canceled');
+      await failed();
+      await checkBothSchemes('retry offered');
+      assert.ok(await page.locator("#export").isEnabled(), `${label}: retry is operable`);
+      assets.set("/wrong.gif", [animatedGif, "image/gif"]);
+      const result = await saved("pdf");
+      assert.ok(result.bytes.length >= 4, `${label}: retry produces a saved file`);
+      assert.equal(result.bytes.readUInt32LE(0), 0x04034b50, `${label}: mixed retry output is a ZIP`);
+      assert.equal(await count(), before + 1, `${label}: retry saves once`);
+      await checkBothSchemes('saved');
     }
   });
 }
