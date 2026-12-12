@@ -13,6 +13,7 @@
 
 - プライバシーポリシーURLと問い合わせ先が、ログインせず閲覧できること。問い合わせ先には `https://github.com/akihisa-dev/Harvest/issues` を使える。
 - アカウント名義、Trader/Non-Trader、公開地域、公開タイミング。これらは開発者の判断とアカウント操作が必要。
-- `store/assets/screenshot-ja.png`と`store/assets/screenshot-global.png`は掲載用の画面イメージ。架空のギャラリーと固定した解析結果を使い、日本語・英語の現行操作を表す。生成元は`store/generate-screenshots.swift`。提出前にChromeのサイドパネルで現行の表示・操作と照合する。
+- macOSで `pnpm build` の後に `swift store/generate-screenshots.swift --screenshots-only` を実行する。6枚の架空の風景をローカルで用意し、一時プロファイルのChromeでビルド済みの拡張機能に読み込ませ、日本語・英語の画像を撮影する。紹介画像は更新しない。
+- 提出前に2枚を開き、画像6枚を選んだビューアーの表示、画像の6形式、初期選択の `recommended(PDF)`、保存ボタンの件数が読み取れることを確認する。動画欄は表示されない。
 
-提出用画像の出所: アプリアイコンは`assets/brand/harvest-geometric-logo.svg`の稲穂を白くし、濃いグレーの角丸背景に配置したもの。`pnpm icons:generate`で、各サイズのアイコンと1024pxの`assets/brand/harvest-logo-master.png`を生成する。紹介画像は同じ幾何学ロゴとアプリアイコンを使う。掲載用の画面イメージは自作の風景図形と固定データで構成している。ストア用画像はZIPに含めず、掲載情報へ個別にアップロードする。
+提出用画像の出所: アプリアイコンは`assets/brand/harvest-geometric-logo.svg`の稲穂を白くし、濃いグレーの角丸背景に配置したもの。`pnpm icons:generate`で、各サイズのアイコンと1024pxの`assets/brand/harvest-logo-master.png`を生成する。紹介画像は同じ幾何学ロゴとアプリアイコンを使う。掲載用の画面イメージは自作の風景図形を使って実際の拡張機能を撮影している。ストア用画像はZIPに含めず、掲載情報へ個別にアップロードする。

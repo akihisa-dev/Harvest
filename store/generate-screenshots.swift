@@ -73,114 +73,44 @@ func landscape(_ x: CGFloat, _ y: CGFloat, _ shapeWidth: CGFloat, _ shapeHeight:
     ], color(palette.3))
 }
 
-func button(_ value: String, _ x: CGFloat, _ y: CGFloat, _ shapeWidth: CGFloat,
-            dark: Bool = false, size: CGFloat = 11) {
-    box(x, y, shapeWidth, 30, dark ? color("#202020") : .white, radius: 5,
-        stroke: dark ? nil : color("#c8c8c8"))
-    label(value, x + 9, y + 8, size, dark ? .white : color("#202020"), bold: true)
-}
+func captureScreenshots() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
 
-func checkbox(_ x: CGFloat, _ y: CGFloat, checked: Bool) {
-    box(x, y, 15, 15, checked ? color("#202020") : .white, radius: 2,
-        stroke: color("#888888"))
-    if checked {
-        label("✓", x + 2, y - 2, 15, .white, bold: true)
-    }
-}
-
-func render(english: Bool, output: String) throws {
-    let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
-                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                                  isPlanar: false, colorSpaceName: .deviceRGB,
-                                  bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-    NSGraphicsContext.current?.imageInterpolation = .high
-
-    let line = color("#dedede")
-    let muted = color("#686868")
-    box(0, 0, 1280, 800, .white)
-    box(0, 0, 1280, 44, color("#f0f0f0"))
-    for i in 0..<3 {
-        circle(18 + CGFloat(i) * 16, 19, 7, color("#b7b7b7"))
-    }
-    box(78, 8, 1095, 28, .white, radius: 6, stroke: line)
-    label("sample.example / field-notes", 96, 15, 11, muted)
-    label(english ? "Sample page" : "サンプル画面", 1190, 16, 10, muted)
-
-    box(0, 96, 950, 704, color("#faf9f6"))
-    label("F I E L D   N O T E S", 36, 130, 10, muted)
-    label(english ? "Landscape Notes" : "風景の記録", 36, 162, 28, color("#202020"), bold: true)
-    label(english ? "A sample gallery of six landscapes." : "色とかたちで描く、6つの風景。このページは掲載用のサンプルです。",
-          36, 204, 12, muted)
-    for i in 0..<6 {
-        let column = i % 3
-        let row = i / 3
-        let x = CGFloat(36 + column * 294)
-        let y = CGFloat(256 + row * 272)
-        landscape(x, y, 274, 220, i)
-        label(String(format: "%02d", i + 1) + (english ? " / landscape" : " / 風景"), x, y + 232, 11, muted)
+    width = 960
+    height = 760
+    for index in palettes.indices {
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                      isPlanar: false, colorSpaceName: .deviceRGB,
+                                      bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        landscape(0, 0, CGFloat(width), CGFloat(height), index)
+        NSGraphicsContext.current?.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        let image = bitmap.representation(using: .png, properties: [:])!
+        try image.write(to: directory.appendingPathComponent("landscape-0\(index + 1).png"))
     }
 
-    // The screenshot follows the live layout: page URL and source actions in
-    // the header, image cards in the main area, and save/group controls right.
-    button(english ? "Click to enter a page URL" : "クリックしてページURLを入力", 18, 54, 790, size: 11)
-    button(english ? "Analyze" : "解析", 969, 54, 86, dark: true)
-    button(english ? "Clear" : "クリア", 1063, 54, 86)
-    button(english ? "Collect" : "収集", 1157, 54, 105)
-
-    box(950, 96, 330, 704, color("#f5f5f5"))
-    box(950, 96, 1, 704, line)
-    label(english ? "Save format" : "保存形式", 968, 112, 11, muted)
-    let formats = ["PDF", "JPG", "PNG", "JXL"]
-    for i in 0..<4 {
-        let x = CGFloat(966 + i * 75)
-        box(x, 133, 70, 34, .white, radius: 5, stroke: i == 0 ? color("#202020") : line)
-        checkbox(x + 8, 142, checked: i == 0)
-        label(formats[i], x + 28, 141, 11, color("#202020"), bold: i == 0)
+    // Render the installed build and its labels in Chrome. Do not redraw controls here.
+    let chrome = Process()
+    chrome.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    chrome.arguments = ["node", "store/capture-screenshots.mjs", directory.path]
+    try chrome.run()
+    chrome.waitUntilExit()
+    guard chrome.terminationStatus == 0 else {
+        throw NSError(domain: "Screenshot", code: Int(chrome.terminationStatus))
     }
-    button(english ? "Save" : "保存", 966, 174, 298, dark: true)
-    checkbox(968, 220, checked: false)
-    label(english ? "Add source page at end" : "末尾に出典ページを追加", 991, 220, 10)
-    box(950, 253, 330, 1, line)
-    button(english ? "Viewer mode" : "ビュアーモード", 966, 264, 298, size: 11)
-    label(english ? "Image groups" : "画像グループ", 966, 318, 14, color("#202020"), bold: true)
-    // The real toolbar uses compact icon buttons: restore order, visibility,
-    // and select all. Their accessible names are shown as small captions here.
-    button(english ? "↶  Restore order" : "↶  全部元に戻す", 966, 343, 94, size: 8)
-    button(english ? "◉  All images" : "◉  すべての画像を表示", 1066, 343, 100, size: 8)
-    button(english ? "☑  Select all" : "☑  すべて選択", 1172, 343, 92, size: 8)
-    for i in 0..<2 {
-        let y = CGFloat(391 + i * 58)
-        box(966, y, 298, 48, .white, radius: 5, stroke: line)
-        label(i == 0 ? (english ? "Uploaded (6)" : "アップロード済み (6枚)") :
-              (english ? "Other (1)" : "その他 (1枚)"), 978, y + 12, 10)
-        label(english ? "Show" : "表示", 1150, y + 13, 9, muted)
-        circle(1201, y + 15, 16, i == 0 ? color("#202020") : color("#929292"))
-        label(i == 0 ? "✓" : "–", 1205, y + 14, 12, .white, bold: true)
-        checkbox(1234, y + 15, checked: i == 0)
-    }
-    label(english ? "6 / 7 selected · 6 displayed" : "7枚中6枚を選択・6枚を表示", 967, 516, 10, muted)
-    NSGraphicsContext.current?.flushGraphics()
-    NSGraphicsContext.restoreGraphicsState()
-    let temporary = URL(fileURLWithPath: output + ".jpg")
-    let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.96])!
-    try data.write(to: temporary)
-    let conversion = Process()
-    conversion.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
-    conversion.arguments = ["-s", "format", "png", temporary.path, "--out", output]
-    conversion.standardOutput = FileHandle.nullDevice
-    try conversion.run()
-    conversion.waitUntilExit()
-    try FileManager.default.removeItem(at: temporary)
-    guard conversion.terminationStatus == 0 else {
-        throw NSError(domain: "Screenshot", code: 1)
+    for name in ["screenshot-ja.png", "screenshot-global.png"] {
+        let screenshot = try Data(contentsOf: directory.appendingPathComponent(name))
+        try screenshot.write(to: URL(fileURLWithPath: "store/assets/" + name), options: .atomic)
     }
 }
 
 if !CommandLine.arguments.contains("--promo-only") {
-    try render(english: false, output: "store/assets/screenshot-ja.png")
-    try render(english: true, output: "store/assets/screenshot-global.png")
+    try captureScreenshots()
 }
 
 func renderPromo() throws {
@@ -222,4 +152,6 @@ func renderPromo() throws {
     try data.write(to: URL(fileURLWithPath: "store/assets/promo-small.png"))
 }
 
-try renderPromo()
+if !CommandLine.arguments.contains("--screenshots-only") {
+    try renderPromo()
+}
