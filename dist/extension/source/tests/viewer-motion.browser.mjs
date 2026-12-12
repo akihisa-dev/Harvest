@@ -454,3 +454,24 @@ test("failed previews opened during cooldown clear old layers and retry from the
   assert.equal(await page.locator(".viewer-motion-image").count(), 0);
   assert.equal(await page.evaluate(() => [...window.__viewerFixture.bindings.keys()].filter(image => !image.isConnected).length), 0);
 });
+
+test("viewer boundary navigation moves focus to the enabled direction", async t => {
+  const {url} = await serve(t), browser = await launchBrowser(t), page = await browser.newPage();
+  await page.goto(url);
+  await page.waitForFunction(() => Boolean(window.__viewerReady));
+  await page.locator("#next").focus();
+  for (const key of ["Enter", "Space"]) {
+    for (const [button, opposite] of [["next", "previous"], ["previous", "next"]]) {
+      await page.keyboard.press(key);
+      assert.equal(await page.locator("#" + button).isDisabled(), true);
+      assert.equal(await page.evaluate(() => document.activeElement.id), opposite);
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement === document.body), false);
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await page.evaluate(() => document.activeElement.id), opposite);
+    }
+  }
+  await page.locator("#zoom-in").focus();
+  await page.locator("#next").evaluate(button => button.click());
+  assert.equal(await page.evaluate(() => document.activeElement.id), "zoom-in");
+});

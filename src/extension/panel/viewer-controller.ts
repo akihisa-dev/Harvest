@@ -216,8 +216,14 @@ export function createViewerController(options: ViewerControllerOptions): Viewer
     elements.image.alt = t("selectedImageAlt", {index: currentIndex + 1});
     elements.position.textContent = `${currentIndex + 1} / ${pages.length}`;
     elements.filename.textContent = options.getPageLabel(current);
+    const focused = document.activeElement;
     elements.previous.disabled = options.isBusy() || currentIndex === 0;
     elements.next.disabled = options.isBusy() || currentIndex === pages.length - 1;
+    if (focused === elements.next && elements.next.disabled && !elements.previous.disabled) {
+      elements.previous.focus({preventScroll: true});
+    } else if (focused === elements.previous && elements.previous.disabled && !elements.next.disabled) {
+      elements.next.focus({preventScroll: true});
+    }
   }
 
   elements.toggle.addEventListener("click", () => {
