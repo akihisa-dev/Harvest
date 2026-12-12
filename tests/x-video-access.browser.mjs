@@ -18,7 +18,9 @@ test('実Chromeの拡張機能から遅れて表示されるX動画プレイヤ�
     const {id} = await cdp.send('Extensions.loadUnpacked', {path: resolve(process.env.HARVEST_TEST_EXTENSION_DIR ?? 'dist/extension')});
     await context.route('https://x.com/**', route => route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><title>post</title><main><img src="${profileUrl}"><div role="progressbar">Loading</div></main><script>
+      body: `<!doctype html><title>post</title><main>
+      <article data-testid="tweet"><a href="/example/status/123"><time>Today</time></a></article>
+      <img src="${profileUrl}"><div role="progressbar">Loading</div></main><script>
       setTimeout(()=>{
         document.querySelector('[role=progressbar]').remove();
         const dialog=document.createElement('div');dialog.setAttribute('role','dialog');
@@ -32,18 +34,20 @@ test('実Chromeの拡張機能から遅れて表示されるX動画プレイヤ�
     }));
     await context.route('https://video.twimg.com/**', route => route.abort());
     await context.route('https://pbs.twimg.com/**', route => route.fulfill({contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')}));
-    const post = await context.newPage();
-    await post.goto(postUrl);
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${id}/app/index.html`);
-    const result = await panel.evaluate(async url => {
-      const {scanTab} = await import(chrome.runtime.getURL('app/browser/page-access.js'));
-      const [tab] = await chrome.tabs.query({url});
-      return await scanTab(tab.id, undefined, url);
-    }, postUrl);
-    assert.equal(result.url, postUrl);
-    assert.deepEqual(result.images, [], 'プロフィール画像を解析結果から除外する');
-    assert.deepEqual(result.media, [{url: mp4Url, kind: 'video'}]);
+    const post = await context.newPage();
+    for (const url of [postUrl, postUrl + "/"]) {
+      await post.goto(url);
+      const result = await panel.evaluate(async url => {
+        const {scanTab} = await import(chrome.runtime.getURL('app/browser/page-access.js'));
+        const [tab] = await chrome.tabs.query({url});
+        return await scanTab(tab.id, undefined, url);
+      }, url);
+      assert.equal(result.url, url);
+      assert.deepEqual(result.images, [], 'プロフィール画像を解析結果から除外する');
+      assert.deepEqual(result.media, [{url: mp4Url, kind: 'video'}]);
+    }
   } finally {
     await cdp?.detach();
 

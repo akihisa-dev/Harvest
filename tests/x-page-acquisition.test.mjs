@@ -92,4 +92,7 @@ test("Xの投稿と動画の対象はURLのパスだけから判定する", () =
   const post = "https://x.com/name/status/123";
   assert.equal(xPageTarget(post + "?s=1").postId, "123");
   assert.deepEqual(xPageTarget(post, post + "/video/2#time"), {postId:"123", expectVideo:true, bookmarkPage:false});
+  assert.equal(xPageTarget(post + "/video/2/?lang=ja#time").expectVideo, true);
+  assert.equal(xPageTarget(post + "/video/2/details").expectVideo, false);
+  assert.equal(xPageTarget(post + "?q=/video/2/").expectVideo, false);
 });

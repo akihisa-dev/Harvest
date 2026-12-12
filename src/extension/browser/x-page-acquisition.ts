@@ -28,7 +28,7 @@ export function xPageTarget(sourceUrl: string, requestedUrl?: string): XPageTarg
   const targetUrl = requestedUrl && isXPageUrl(requestedUrl) ? requestedUrl : sourceUrl;
   const path = new URL(targetUrl).pathname;
   return {
-    expectVideo: /\/status\/\d+\/video\/\d+$/i.test(path),
+    expectVideo: /\/status\/\d+\/video\/\d+\/?$/i.test(path),
     postId: /\/status\/(\d+)(?:[/]|$)/i.exec(path)?.[1],
     bookmarkPage: isXBookmarkUrl(sourceUrl, true),
   };
