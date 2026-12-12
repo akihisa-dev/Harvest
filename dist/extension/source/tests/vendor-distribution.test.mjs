@@ -64,8 +64,20 @@ test("Git管理外の同梱ソースと固定依存からZIPを再作成し、�
   // Reuse the installed, lockfile-pinned dependencies; no network in this test.
   await symlink(resolve("node_modules"), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
   const run = promisify(execFile);
-  if (process.platform === 'win32') await run(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', 'pnpm package:extension'], {cwd: root});
-  else await run('pnpm', ['package:extension'], {cwd: root});
+  // A direct node --test launch must inherit the same setting as a nested pnpm script.
+  const env = {...process.env};
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === "pnpm_config_verify_deps_before_run") delete env[key];
+  }
+  env.pnpm_config_verify_deps_before_run = "false";
+  const workspaceState = () => readFile("node_modules/.pnpm-workspace-state-v1.json").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  const before = await workspaceState();
+  if (process.platform === 'win32') await run(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', 'pnpm package:extension'], {cwd: root, env});
+  else await run('pnpm', ['package:extension'], {cwd: root, env});
+  assert.deepEqual(await workspaceState(), before, "同梱ソースの再構築で呼び出し元の依存管理情報を変更しない");
   const {version} = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const archive = join(root, 'dist', `Harvest-extension-${version}.zip`);
   const unpacked = join(root, 'unpacked');
