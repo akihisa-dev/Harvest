@@ -3,9 +3,12 @@ import { acquireXPage, xPageTarget } from "./x-page-acquisition.js";
 import { youtubeVideoId } from "../../core/youtube.js";
 import { scanYoutube } from "./youtube-page-access.js";
 /** Public page access: read, acquire site evidence, then verify before publishing. */
-export async function scanTab(tabId, signal, requestedUrl, options = {}) {
+export function scanTab(tabId, signal, requestedUrl, options = {}) {
+    return readTab("current", tabId, signal, requestedUrl, options);
+}
+async function readTab(source, tabId, signal, requestedUrl, options = {}) {
     const session = new PageReadSession(tabId, signal);
-    let result = await session.scanInitialPage();
+    let result = await session.scanInitialPage(source === "current" ? requestedUrl : undefined);
     const youtube = youtubeVideoId(result.url);
     if (youtube) {
         const scan = await scanYoutube(youtube, signal);
@@ -26,5 +29,5 @@ export function scanUrl(url, signal, options) {
     const youtube = youtubeVideoId(url);
     if (youtube)
         return scanYoutube(youtube, signal);
-    return withTemporaryPage(url, signal, tabId => scanTab(tabId, signal, url, options));
+    return withTemporaryPage(url, signal, tabId => readTab("temporary", tabId, signal, url, options));
 }

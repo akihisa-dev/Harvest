@@ -95,7 +95,7 @@ export class PageReadSession {
     }, this.signal);
   }
 
-  async scanInitialPage(): Promise<PageScan> {
+  async scanInitialPage(expectedUrl?: string): Promise<PageScan> {
     const page = await this.read({
       func: scanDocument,
       watchRemoval: true,
@@ -104,6 +104,7 @@ export class PageReadSession {
         if (!isPageScan(result)) throw new Error("ページを読み取れませんでした。");
         this.documentId = documentId;
         this.sourceUrl = result.url;
+        if (expectedUrl !== undefined) this.assertSourceUrl(expectedUrl);
         return result;
       },
     });

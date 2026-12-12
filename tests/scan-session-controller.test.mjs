@@ -326,3 +326,25 @@ for (const stage of ["current", "youtube", "create", "remove"]) {
     });
   }
 }
+
+test("現在タブの照会直後に移動したら旧結果を保持し、ハッシュ変更だけなら再解析できる", async t => {
+  const f = setup(t);
+  f.collection.replace(["https://example.test/a.png", "https://example.test/b.png"], f.source);
+  f.collection.setSelected(f.collection.items[0].url, false);
+  f.collection.applyVisibleOrder(f.collection.items, [...f.collection.items].reverse());
+  const previous = f.collection.items, selection = previous.map(item => item.selected);
+  let url = f.source + "?other";
+  chrome.tabs.get = async () => ({url});
+  f.read = async ({func}) => [{documentId: "new", result: func.name === "scanDocument"
+    ? {url, title: "New", images: [f.nextImage]} : url}];
+  await f.controller.start();
+  assert.equal(f.scriptCount, 1);
+  assert.equal(f.collection.items, previous);
+  assert.deepEqual(previous.map(item => item.selected), selection);
+  assert.equal(f.results.length, 0);
+  assert.match(f.statuses.at(-1)[0], /ページが移動/);
+  url = f.source + "#section";
+  await f.controller.start();
+  assert.equal(f.results.length, 1);
+  assert.deepEqual(f.collection.items.map(item => item.url), [f.nextImage]);
+});
