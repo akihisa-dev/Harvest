@@ -74,6 +74,29 @@ test("日英の操作・動画保存失敗・ライセンス画面が同じ表�
       assert.equal(await page.locator("#export").textContent(), ja ? "失敗分を再試行" : "Retry failed files");
       assert.doesNotMatch(await page.locator("body").innerText(), /Unknown native|\{\w+\}/);
       await page.screenshot({path: join(tmpdir(), `harvest-localization-${locale}-failure.png`)});
+      for (const list of ["other", "bookmarks"]) {
+        await page.evaluate(list => {
+          const url = "https://x.com/i/history";
+          chrome.tabs.query = async () => [{id: 7, url}];
+          chrome.tabs.get = async () => ({id: 7, url, status: "complete"});
+          window.continuations = 0;
+          chrome.scripting.executeScript = async ({func}) => {
+            if (func.name === "fetchXBookmarkPage") window.continuations++;
+            const post = {key: "post:1", postId: "1", observed: [], roots: [{requireIdentity: false, player: false,
+              value: {rest_id: "1", extended_entities: {media: [{type: "photo", media_url_https: "https://files.example.test/photo.png"}]}}}]};
+            return [{result: func.name === "scanXMedia"
+              ? {url, limited: false, bookmarkList: list, bookmarkContinuation: false, bookmarkCaptureMissing: list === "bookmarks", posts: [post]}
+              : {url, title: "History", images: []}}];
+          };
+        }, list);
+        await page.locator("#scan").click();
+        await page.waitForFunction(() => document.querySelector("#scan").dataset.scanning === "false");
+        assert.equal(await page.locator("#images li").count(), 1);
+        assert.equal(await page.evaluate(() => window.continuations), 0);
+        const status = await page.locator("#status").textContent();
+        if (list === "other") assert.equal(status, "");
+        else assert.match(status, ja ? /再読み込み/ : /Reload the X bookmarks page/);
+      }
       const popupPromise = context.waitForEvent("page");
       await page.getByRole("link", {name: ja ? "ライセンスとソース" : "License and source", exact: true}).click();
       const legal = await popupPromise;

@@ -49,8 +49,11 @@ export async function acquireXPage(session: XPageReader, initial: PageScan, targ
   session.assertSourceUrl(result.url);
   snapshot ??= await session.scanPostMedia(target.postId);
   const checkBookmarkList = target.bookmarkPage && !target.postId && snapshot.bookmarkList !== "other";
-  let bookmarkIncomplete = false, bookmarkStopped = false;
-  if (target.bookmarkPage && !target.postId) {
+  // Older snapshots do not say whether continuation was available. Preserve
+  // their partial-result notice unless the more specific reload advice applies.
+  let bookmarkIncomplete = checkBookmarkList && snapshot.bookmarkContinuation === undefined && !snapshot.bookmarkCaptureMissing;
+  let bookmarkStopped = false;
+  if (checkBookmarkList && snapshot.bookmarkContinuation) {
     bookmarkIncomplete = true;
     const cursors = new Set<string>();
     while (snapshot.bookmarkContinuation && !signal?.aborted) {
