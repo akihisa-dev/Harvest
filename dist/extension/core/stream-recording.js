@@ -25,12 +25,7 @@ export function isStreamRecordingPage(value) {
     // Ordinary library/folder views must retain their general page scan.
     return location !== null && (location.library === undefined || streamDownloadUrl(value) !== null);
 }
-/** Resolve the file selected by the player, never a playback manifest or guessed segment URL. */
-export function streamDownloadUrl(value) {
-    const location = recordingPage(value);
-    if (!location)
-        return null;
-    const { page, prefix, library } = location;
+function recordingParameters(page) {
     const params = new Map();
     for (const [name, entry] of page.searchParams) {
         const key = name.toLowerCase();
@@ -38,6 +33,21 @@ export function streamDownloadUrl(value) {
             return null;
         params.set(key, entry);
     }
+    return params;
+}
+export function hasSelectedMp4(page) {
+    const params = recordingParameters(page);
+    return !!params && /\.mp4(?:$|[?#])/i.test(params.get("id") ?? params.get("file") ?? "");
+}
+/** Resolve the file selected by the player, never a playback manifest or guessed segment URL. */
+export function streamDownloadUrl(value) {
+    const location = recordingPage(value);
+    if (!location)
+        return null;
+    const { page, prefix, library } = location;
+    const params = recordingParameters(page);
+    if (!params)
+        return null;
     const download = new URL(`${prefix}/_layouts/15/download.aspx`, page.origin);
     const path = params.get("id");
     if (path) {
@@ -66,7 +76,7 @@ export function streamRecordingFilename(recording) {
     const source = download ? new URL(download).searchParams.get("SourceUrl") : null;
     // URLSearchParams already decoded file; only pathname components need decoding.
     if (!source)
-        return new URL(recording.pageUrl).searchParams.get("file") || "recording.mp4";
+        return recordingParameters(new URL(recording.pageUrl))?.get("file") || "recording.mp4";
     const name = new URL(source).pathname.split("/").pop();
     try {
         return name ? decodeURIComponent(name) : "recording.mp4";

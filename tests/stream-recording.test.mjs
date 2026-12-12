@@ -152,6 +152,39 @@ test('MP4添付名のある汎用バイナリだけを録画として扱い、�
   await assert.rejects(inspectStreamRecording(pageUrl), /動画以外/);
 });
 
+test('動画要素なしの録画でIDとFileの表記揺れを許容し、重複指定は拒否する', async t => {
+  const event = {addListener() {}, removeListener() {}};
+  let current;
+  install(t, 'chrome', {tabs: {onRemoved: event, get: async () => ({url: current})},
+    scripting: {executeScript: async ({func}) => [{documentId: 'doc', result: func.name === 'scanDocument'
+      ? {url: current, title: 'meeting', images: []} : current}]}});
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (target, options) => {
+    assert.equal(target, streamDownloadUrl(current));
+    calls.push(options.method);
+    return new Response(null, {headers: {'content-type': 'video/mp4'}});
+  });
+  for (const key of ['ID', 'iD', 'File', 'FILE']) {
+    const file = 'Original%20Name.MP4';
+    const id = key.toLowerCase() === 'id';
+    const page = new URL('https://contoso.sharepoint.com/sites/team/_layouts/15/' +
+      (id ? 'onedrive.aspx' : 'embed.aspx?UniqueId=12345678-1234-abcd-1234-123456789abc'));
+    page.searchParams.set(key, id ? '/sites/team/docs/' + file : file);
+    current = page.href;
+    const scan = await scanTab(1);
+    assert.equal(streamRecordingFilename(scan.media[0].stream), file);
+    page.searchParams.set(key.toLowerCase(), file);
+    current = page.href;
+    assert.equal(streamDownloadUrl(current), null);
+    assert.deepEqual((await scanTab(1)).images, []);
+    page.searchParams.delete(key.toLowerCase());
+    page.searchParams.set(key, 'minutes.pdf');
+    current = page.href;
+    assert.deepEqual((await scanTab(1)).images, []);
+  }
+  assert.deepEqual(calls, ['HEAD', 'HEAD', 'HEAD', 'HEAD']);
+});
+
 test('解析途中の移動を検出し、以前の文書の録画を公開しない', async t => {
   let moved = false;head(t, () => {moved = true;return new Response(null, {headers: {'content-type': 'video/mp4'}});});
   const event = {addListener() {}, removeListener() {}};

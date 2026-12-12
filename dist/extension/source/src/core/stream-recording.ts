@@ -29,17 +29,28 @@ export function isStreamRecordingPage(value: string): boolean {
   return location !== null && (location.library === undefined || streamDownloadUrl(value) !== null);
 }
 
-/** Resolve the file selected by the player, never a playback manifest or guessed segment URL. */
-export function streamDownloadUrl(value: string): string | null {
-  const location = recordingPage(value);
-  if (!location) return null;
-  const {page, prefix, library} = location;
+function recordingParameters(page: URL): Map<string, string> | null {
   const params = new Map<string, string>();
   for (const [name, entry] of page.searchParams) {
     const key = name.toLowerCase();
     if (params.has(key)) return null;
     params.set(key, entry);
   }
+  return params;
+}
+
+export function hasSelectedMp4(page: URL): boolean {
+  const params = recordingParameters(page);
+  return !!params && /\.mp4(?:$|[?#])/i.test(params.get("id") ?? params.get("file") ?? "");
+}
+
+/** Resolve the file selected by the player, never a playback manifest or guessed segment URL. */
+export function streamDownloadUrl(value: string): string | null {
+  const location = recordingPage(value);
+  if (!location) return null;
+  const {page, prefix, library} = location;
+  const params = recordingParameters(page);
+  if (!params) return null;
   const download = new URL(`${prefix}/_layouts/15/download.aspx`, page.origin);
   const path = params.get("id");
   if (path) {
@@ -63,7 +74,7 @@ export function streamRecordingFilename(recording: StreamRecording): string {
   const download = streamDownloadUrl(recording.pageUrl);
   const source = download ? new URL(download).searchParams.get("SourceUrl") : null;
   // URLSearchParams already decoded file; only pathname components need decoding.
-  if (!source) return new URL(recording.pageUrl).searchParams.get("file") || "recording.mp4";
+  if (!source) return recordingParameters(new URL(recording.pageUrl))?.get("file") || "recording.mp4";
   const name = new URL(source).pathname.split("/").pop();
   try { return name ? decodeURIComponent(name) : "recording.mp4"; }
   catch { return name ?? "recording.mp4"; }
