@@ -81,7 +81,7 @@ const english = {
   recommendationPlayback: "MP4: use for playback; conversion may change quality",
   exportOriginalAction: "Save originals",
   exportRecommendAction: "Save recommended",
-  exportFilesSaved: "Saved {count} file{plural}",
+  exportFilesSaved: "Saved {count} item{plural}",
   prepareFiles: "Preparing files… {completed} / {total}",
   retryFiles: "Retrying files… {completed} / {total}",
   fileFailedSummary: "Could not retrieve {count} file{plural}. Check and retry.",

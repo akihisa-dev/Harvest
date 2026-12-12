@@ -131,7 +131,13 @@ test('日英で選択したシリーズにPDFと原本の理由を示し、表�
     assert.equal(await page.locator('#source-drop').textContent(), 'series.pdf');
     assert.equal(await page.locator('.source-page-option').isVisible(), true, '推奨がPDFなら出典設定を操作できる');
     await page.locator('#include-source-page').uncheck();
+    const expectSavedItems = async count => {
+      const name = japanese ? count + '件保存しました' : 'Saved ' + count + (count === 1 ? ' item' : ' items');
+      assert.equal(await page.locator('#export').textContent(), name);
+      assert.equal(await page.getByRole('button', {name, exact: true}).count(), 1);
+    };
     const automaticPdf = await saved('recommend');
+    await expectSavedItems(2);
     assert.equal(basename(automaticPdf.filename), 'series.pdf');
     assert.ok(automaticPdf.bytes.toString('latin1').startsWith('%PDF-'));
     assert.match(automaticPdf.bytes.toString('latin1'), /\/Count 2\b/, '推奨保存は選んだシリーズだけを一冊にする');
@@ -152,6 +158,7 @@ test('日英で選択したシリーズにPDFと原本の理由を示し、表�
     assert.equal(await page.locator('#source-drop').textContent(), 'series.jpg');
     assert.equal(await page.locator('.source-page-option').isHidden(), true);
     const automaticImage = await saved('recommend');
+    await expectSavedItems(1);
     assert.equal(basename(automaticImage.filename), 'series.jpg');
     assert.deepEqual(automaticImage.bytes, jpeg[0], '1枚に絞ると推奨保存も元のJPEGになる');
     await restoreSeries();
@@ -172,6 +179,7 @@ test('日英で選択したシリーズにPDFと原本の理由を示し、表�
     await page.locator('#export-format-original').check();
     assert.equal(await page.locator('#source-drop').textContent(), 'series.zip');
     const archive = await saved('original');
+    await expectSavedItems(2);
     assert.equal(basename(archive.filename), 'series.zip');
     const entries = zipEntries(archive.bytes);
     assert.deepEqual(entries.map(entry => entry.name), ['001.jpg', '002.jpg']);
