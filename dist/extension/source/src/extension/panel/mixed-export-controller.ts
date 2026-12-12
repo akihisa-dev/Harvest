@@ -65,6 +65,12 @@ export function createMixedExportController(options: MixedExportControllerOption
             return `${lastPercent}%`;
           };
           let currentItem: ImageItem | undefined;
+          // Cancellation retains earlier saves. Error reporting follows only this attempt.
+          let savingThisAttempt = false;
+          const startSaving = (): void => {
+            work.savingStarted = true;
+            savingThisAttempt = true;
+          };
           try {
             if (work.unconfirmed) {
               const {download, item} = work.unconfirmed;
@@ -72,7 +78,9 @@ export function createMixedExportController(options: MixedExportControllerOption
               run.reportStatus(t("checkDownload"), "info");
               if (run.stopped) return;
               delete work.unconfirmed;
+              savingThisAttempt = true;
               await download.check(run.signal);
+              savingThisAttempt = false;
               if (item) work.saved.add(item);
               else for (const selected of work.selected) work.saved.add(selected);
               currentItem = undefined;
@@ -105,7 +113,7 @@ export function createMixedExportController(options: MixedExportControllerOption
                 if (run.stopped) return;
                 if (work.saved.has(item)) continue;
                 const filename = individualFilename(options.getZipFilename(), indexedExportFilename(index, work.selected.length, "mp4"), work.selected.length);
-                work.savingStarted = true;
+                startSaving();
                 reportDownload(0);
                 currentItem = item;
                 await downloadManagedRecording(item.stream!, filename, run.signal, reportDownload, available => {
@@ -155,7 +163,7 @@ export function createMixedExportController(options: MixedExportControllerOption
                 if (videosOnly && work.saved.has(item)) continue;
                 const filename = entry.blob.type === "application/pdf" && entries.length === 1 ? options.getPdfFilename()
                   : individualFilename(options.getZipFilename(),entry.filename,entries.length);
-                work.savingStarted=true;
+                startSaving();
                 run.reportStatus(t("saveFiles",{completed:work.saved.size,total:entries.length}),"busy",finalProgress(work.saved.size / entries.length));
                 currentItem = videosOnly ? item : undefined;
                 await downloadManagedBlob(entry.blob,filename,run.signal);
@@ -166,7 +174,7 @@ export function createMixedExportController(options: MixedExportControllerOption
               run.reportStatus(t("zipCreating"),"busy",finalProgress(0));
               const zip = await createStoredZipInWorker(entries,{signal:run.signal,onProgress(completed,total){run.reportStatus(t("zipCreatingProgress",{completed,total}),"busy",finalProgress(total ? completed / total : 0));}});
               if (run.stopped) return;
-              work.savingStarted=true;
+              startSaving();
               await downloadManagedBlob(zip,options.getZipFilename(),run.signal);
               for (const item of work.selected) work.saved.add(item);
             }
@@ -178,7 +186,7 @@ export function createMixedExportController(options: MixedExportControllerOption
               return;
             }
             if (run.stopped) return;
-            if (work.savingStarted) {
+            if (savingThisAttempt) {
               markUnsaved(work);
               if (work.failed.size) options.onCloseViewer();
             } else if (work.prepared.size === work.selected.length) work.assemblyFailed = true;

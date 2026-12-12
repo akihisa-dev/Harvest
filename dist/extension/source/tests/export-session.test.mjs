@@ -114,7 +114,7 @@ test("描画スナップショットは一度の選択取得を共有し可変�
   assert.equal(session.renderState.recommendedImageFormat,"original","手動形式でも推奨は現在の対象から独立に算出する");
 });
 
-for (const action of ["retry", "settings", "abort"]) {
+for (const action of ["retry", "settings", "abort", "after-refusal"]) {
   test(`ZIP組み立て失敗は個別の失敗と区別し、再取得せずに再試行できる: ${action}`, async t => {
     const {createMixedExportController} = await import("../dist/extension/app/panel/mixed-export-controller.js");
     const {pngBytes} = await import("./original-fixtures.mjs");
@@ -127,13 +127,17 @@ for (const action of ["retry", "settings", "abort"]) {
         else globalThis[key] = value;
       }
     });
-    globalThis.chrome = {downloads:successfulDownloads(({filename}) => saves.push(filename))};
+    let refuse = action === "after-refusal", failureScrolls = 0;
+    globalThis.chrome = {downloads:successfulDownloads(({filename}) => {
+      if (refuse) throw new Error("Download refused");
+      saves.push(filename);
+    })};
     let requests = 0;
     t.mock.method(globalThis, "fetch", async () => {
       requests++;
       return new Response(pngBytes, {headers:{"content-type":"image/png"}});
     });
-    globalThis.Worker = class extends EventTarget {
+    const FailingWorker = class extends EventTarget {
       postMessage() { this.dispatchEvent(new Event("error")); }
       terminate() {}
     };
@@ -141,11 +145,21 @@ for (const action of ["retry", "settings", "abort"]) {
       getSelectedItems:() => selected, getPdfFilename:() => "batch.pdf", getZipFilename:() => "batch.zip",
       isBusy:() => false, isDisposed:() => false, onBusyChange() {}, onCloseViewer() {}, onClearSourceUrl() {},
       onStatus:(message,state) => statuses.push([message,state]), onCompleted:() => session.complete(),
-      onScrollToFailures() { assert.fail("全体の失敗で失敗画像へ移動しない"); },
+      onScrollToFailures() { failureScrolls++; },
     });
     const session = createSplitExportSession({imageFormat:"original",videoFormat:"original",includeSourcePage:false,
       getSelectedItems:() => selected,getController:() => controller,isBusy:() => false});
+    if (refuse) {
+      delete globalThis.Worker;
+      await session.start();
+      assert.equal(session.state.view.phase, "retry-required");
+      assert.equal(controller.pending.failed.size, 2);
+      assert.equal(failureScrolls, 1);
+      refuse = false;
+    }
+    globalThis.Worker = FailingWorker;
     await session.start();
+    assert.equal(failureScrolls, action === "after-refusal" ? 1 : 0, "全体の失敗で失敗画像へ移動しない");
     assert.equal(session.state.view.phase, "retry-required");
     assert.equal(controller.pending.prepared.size, 2);
     assert.equal(session.state.view.pending.failed.size, 0);
@@ -161,8 +175,9 @@ for (const action of ["retry", "settings", "abort"]) {
     }
     assert.equal(requests, 2);
     assert.equal(controller.pending, null);
-    assert.deepEqual(saves, action === "retry" ? ["batch.zip"] : []);
-    assert.equal(session.state.view.phase, action === "retry" ? "saved" : "ready");
+    const succeeds = action === "retry" || action === "after-refusal";
+    assert.deepEqual(saves, succeeds ? ["batch.zip"] : []);
+    assert.equal(session.state.view.phase, succeeds ? "saved" : "ready");
   });
 }
 
