@@ -1,17 +1,36 @@
+import { waitForPreparation } from "../../core/preparation-workers.js";
 import { streamDownloadUrl } from "../../core/stream-recording.js";
 import { inspectStreamRecording, streamAccessError } from "./stream-recording.js";
 /** Kept only by the matching export attempt. A retry checks this ID before saving anything. */
 export class UnconfirmedDownload extends Error {
     id;
     verify;
-    constructor(id, verify) {
+    completed;
+    constructor(id, verify, completed = false) {
         super("保存の終了を確認できませんでした。");
         this.id = id;
         this.verify = verify;
+        this.completed = completed;
     }
     check(signal) {
+        if (this.completed && this.verify)
+            return verifyCompleted(this.id, this.verify, signal);
         return downloadManagedUrl(this.id, "", signal, this.verify);
     }
+}
+async function verifyCompleted(id, verify, signal, item) {
+    if (item && item.id === id && verify(item))
+        return;
+    // A completion event carries no file details. Keep the old ID even when the
+    // lookup fails, is empty, or stops responding. Do not cancel a finished file.
+    const timeout = AbortSignal.timeout(5_000);
+    const deadline = signal.aborted ? timeout : AbortSignal.any([signal, timeout]);
+    for (let attempt = 0; attempt < 2 && !deadline.aborted; attempt++) {
+        const [result] = await waitForPreparation(chrome.downloads.search({ id }), deadline).catch(() => []);
+        if (!deadline.aborted && result?.id === id && result.state === "complete" && verify(result))
+            return;
+    }
+    throw new UnconfirmedDownload(id, verify, true);
 }
 async function requestCancellation(id) {
     try {
@@ -33,13 +52,17 @@ export async function downloadManagedBlob(blob, filename, signal) {
 export async function downloadManagedRecording(recording, filename, signal, onProgress, onAvailability) {
     const current = await inspectStreamRecording(recording.pageUrl, signal);
     const url = streamDownloadUrl(current.pageUrl);
-    await downloadManagedUrl(url, filename, signal, async (id) => {
-        // A single failed lookup must not invalidate a completed transfer.
-        const [item] = await chrome.downloads.search({ id }).catch(() => chrome.downloads.search({ id }));
+    await downloadManagedUrl(url, filename, signal, item => {
         // An expired login can return a successful HTML download. Never call that a saved recording.
-        if (!item || !["video/mp4", "application/octet-stream"].includes(item.mime?.toLowerCase() ?? "")
-            || !(item.fileSize && item.fileSize > 0) || (current.bytes !== undefined && current.bytes !== item.fileSize))
+        if (item.mime && !["video/mp4", "application/octet-stream"].includes(item.mime.toLowerCase()))
             throw new Error(streamAccessError);
+        const size = item.fileSize;
+        if (size === undefined || size === -1)
+            return false;
+        if (!Number.isSafeInteger(size) || size <= 0 || (current.bytes !== undefined && current.bytes !== size)) {
+            throw new Error(streamAccessError);
+        }
+        return Boolean(item.mime);
     }, onProgress, current.bytes, onAvailability);
 }
 /** Tracks only the ID returned by this save; never queries the user's download history. */
@@ -64,10 +87,12 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
         stopPolling();
         reject(error);
     } };
-    const update = (state, error) => {
+    let completedItem;
+    const update = (state, error, item) => {
         if (finished)
             return;
         if (state === "complete") {
+            completedItem = item;
             finished = true;
             stopPolling();
             resolve();
@@ -90,7 +115,7 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
             return;
         if (cancelling || typeof url === "number") {
             if (item)
-                update(item.state, item.error);
+                update(item.state, item.error, item);
             return;
         }
         if (unavailable !== !item) {
@@ -99,7 +124,7 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
         }
         if (!item)
             return;
-        update(item.state, item.error);
+        update(item.state, item.error, item);
         const total = item.totalBytes !== undefined && Number.isFinite(item.totalBytes) && item.totalBytes > 0 ? item.totalBytes : expectedBytes;
         if (!finished && total !== undefined && total > 0 && item.bytesReceived !== undefined && Number.isFinite(item.bytesReceived) && item.bytesReceived >= 0) {
             onProgress?.(Math.min(1, item.bytesReceived / total));
@@ -150,7 +175,8 @@ async function downloadManagedUrl(url, filename, signal, verify, onProgress, exp
             poll();
         }
         await completion;
-        await verify?.(id);
+        if (verify)
+            await verifyCompleted(id, verify, signal, completedItem);
     }
     finally {
         stopPolling();

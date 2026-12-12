@@ -1,17 +1,33 @@
+import {waitForPreparation} from "../../core/preparation-workers.js";
 import {streamDownloadUrl, type StreamRecording} from "../../core/stream-recording.js";
 import {inspectStreamRecording, streamAccessError} from "./stream-recording.js";
 
-type VerifyDownload = (id: number) => Promise<void>;
+type DownloadItem = Awaited<ReturnType<typeof chrome.downloads.search>>[number];
+type VerifyDownload = (item: DownloadItem) => boolean;
 
 /** Kept only by the matching export attempt. A retry checks this ID before saving anything. */
 export class UnconfirmedDownload extends Error {
-  constructor(readonly id: number, private readonly verify?: VerifyDownload) {
+  constructor(readonly id: number, private readonly verify?: VerifyDownload, private readonly completed = false) {
     super("保存の終了を確認できませんでした。");
   }
 
   check(signal: AbortSignal): Promise<void> {
+    if (this.completed && this.verify) return verifyCompleted(this.id, this.verify, signal);
     return downloadManagedUrl(this.id, "", signal, this.verify);
   }
+}
+
+async function verifyCompleted(id: number, verify: VerifyDownload, signal: AbortSignal, item?: DownloadItem): Promise<void> {
+  if (item && item.id === id && verify(item)) return;
+  // A completion event carries no file details. Keep the old ID even when the
+  // lookup fails, is empty, or stops responding. Do not cancel a finished file.
+  const timeout = AbortSignal.timeout(5_000);
+  const deadline = signal.aborted ? timeout : AbortSignal.any([signal, timeout]);
+  for (let attempt = 0; attempt < 2 && !deadline.aborted; attempt++) {
+    const [result] = await waitForPreparation(chrome.downloads.search({id}), deadline).catch(() => []);
+    if (!deadline.aborted && result?.id === id && result.state === "complete" && verify(result)) return;
+  }
+  throw new UnconfirmedDownload(id, verify, true);
 }
 
 async function requestCancellation(id: number): Promise<void> {
@@ -31,12 +47,15 @@ export async function downloadManagedRecording(recording: StreamRecording, filen
   onProgress?: (fraction: number) => void, onAvailability?: (available: boolean) => void): Promise<void> {
   const current = await inspectStreamRecording(recording.pageUrl, signal);
   const url = streamDownloadUrl(current.pageUrl)!;
-  await downloadManagedUrl(url, filename, signal, async id => {
-    // A single failed lookup must not invalidate a completed transfer.
-    const [item] = await chrome.downloads.search({id}).catch(() => chrome.downloads.search({id}));
+  await downloadManagedUrl(url, filename, signal, item => {
     // An expired login can return a successful HTML download. Never call that a saved recording.
-    if (!item || !["video/mp4", "application/octet-stream"].includes(item.mime?.toLowerCase() ?? "")
-      || !(item.fileSize && item.fileSize > 0) || (current.bytes !== undefined && current.bytes !== item.fileSize)) throw new Error(streamAccessError);
+    if (item.mime && !["video/mp4", "application/octet-stream"].includes(item.mime.toLowerCase())) throw new Error(streamAccessError);
+    const size = item.fileSize;
+    if (size === undefined || size === -1) return false;
+    if (!Number.isSafeInteger(size) || size <= 0 || (current.bytes !== undefined && current.bytes !== size)) {
+      throw new Error(streamAccessError);
+    }
+    return Boolean(item.mime);
   }, onProgress, current.bytes, onAvailability);
 }
 
@@ -59,9 +78,10 @@ async function downloadManagedUrl(url: string | number, filename: string, signal
   // Observe rejection while download() / search() are still pending.
   void completion.catch(() => {});
   const fail = (error: Error) => { if (!finished) { finished = true; stopPolling(); reject(error); } };
-  const update = (state?: string, error?: string) => {
+  let completedItem: DownloadItem | undefined;
+  const update = (state?: string, error?: string, item?: DownloadItem) => {
     if (finished) return;
-    if (state === "complete") { finished = true; stopPolling(); resolve(); }
+    if (state === "complete") { completedItem = item; finished = true; stopPolling(); resolve(); }
     else if (state === "interrupted") fail(new Error(error ?? "Download interrupted"));
   };
   const listener: Parameters<typeof chrome.downloads.onChanged.addListener>[0] = delta => {
@@ -75,7 +95,7 @@ async function downloadManagedUrl(url: string | number, filename: string, signal
     // the event listener while retrying the same ID, never the download itself.
     if (finished || signal.aborted !== cancelling) return;
     if (cancelling || typeof url === "number") {
-      if (item) update(item.state, item.error);
+      if (item) update(item.state, item.error, item);
       return;
     }
     if (unavailable !== !item) {
@@ -83,7 +103,7 @@ async function downloadManagedUrl(url: string | number, filename: string, signal
       onAvailability?.(!unavailable);
     }
     if (!item) return;
-    update(item.state, item.error);
+    update(item.state, item.error, item);
     const total = item.totalBytes !== undefined && Number.isFinite(item.totalBytes) && item.totalBytes > 0 ? item.totalBytes : expectedBytes;
     if (!finished && total !== undefined && total > 0 && item.bytesReceived !== undefined && Number.isFinite(item.bytesReceived) && item.bytesReceived >= 0) {
       onProgress?.(Math.min(1, item.bytesReceived / total));
@@ -129,7 +149,7 @@ async function downloadManagedUrl(url: string | number, filename: string, signal
       poll();
     }
     await completion;
-    await verify?.(id);
+    if (verify) await verifyCompleted(id, verify, signal, completedItem);
   } finally {
     stopPolling();
     clearTimeout(confirmationTimer);

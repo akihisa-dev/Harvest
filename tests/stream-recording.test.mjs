@@ -472,3 +472,72 @@ for (const end of ['complete', 'interrupted']) {
     assert.equal(fake.starts.length, end === 'complete' ? 1 : 2);
   });
 }
+
+for (const extra of [{}, {mime: 'text/html'}, {fileSize: 0}, {fileSize: bytes - 1}]) {
+  test(`録画完了の照会で形式・容量が得られたら再検索せず判定する: ${JSON.stringify(extra)}`, async t => {
+    head(t);
+    const fake = chromeApi(t);
+    let queries = 0;
+    t.mock.method(fake.api.downloads, 'search', async ({id}) => ++queries === 1
+      ? [{id, state: 'complete', mime: 'video/mp4', fileSize: bytes, ...extra}] : []);
+    const work = downloadManagedRecording({pageUrl}, 'meeting.mp4', new AbortController().signal);
+    if (Object.keys(extra).length) await assert.rejects(work, /形式または容量/);
+    else await work;
+    assert.equal(queries, 1);
+    assert.equal(fake.starts.length, 1);
+    assert.equal(fake.listeners.size, 0);
+  });
+}
+
+for (const reason of ['empty', 'partial', 'abort', 'timeout']) {
+  test(`録画の完了後に確認不能でも同じIDを再確認し、保存を重複させない: ${reason}`, async t => {
+    const requests = head(t), fake = chromeApi(t);
+    const selected = [{url, sourcePage: pageUrl, selected: true, kind: 'video', stream: {pageUrl, bytes}}];
+    const gate = Promise.withResolvers(), timeout = new AbortController();
+    const originalTimeout = AbortSignal.timeout;
+    t.mock.method(AbortSignal, 'timeout', delay => delay === 5000 && !timeout.signal.aborted ? timeout.signal : originalTimeout(delay));
+    const search = fake.api.downloads.search, queries = [], statuses = [];
+    let ready = false, completed = 0;
+    t.mock.method(fake.api.downloads, 'search', async query => {
+      queries.push(query);
+      if (ready || queries.length === 1) return search(query);
+      if (reason === 'empty') return [];
+      if (reason === 'partial') return [{id: 1, state: 'complete', mime: 'video/mp4'}];
+      return gate.promise;
+    });
+    const controller = createMixedExportController({
+      getSelectedItems: () => selected, getZipFilename: () => 'meeting.zip', getPdfFilename: () => 'meeting.pdf',
+      isBusy: () => false, isDisposed: () => false, onBusyChange() {}, onCloseViewer() {},
+      onClearSourceUrl() {}, onCompleted() {completed++;}, onScrollToFailures() {},
+      onStatus(message, state) {statuses.push([message, state]);},
+    });
+    const settings = {imageFormat: 'original', videoFormat: 'mp4', includeSourcePage: false};
+    const first = controller.export(settings);
+    await tick();
+    fake.finish(1, 'complete');
+    await tick();
+    if (reason === 'abort') controller.abort();
+    if (reason === 'timeout') timeout.abort();
+    await first;
+    assert.equal(completed, 0);
+    assert.equal(controller.isRunning, false);
+    assert.equal(fake.listeners.size, 0);
+    assert.equal(controller.pending.failed.size, 0);
+    assert.ok(controller.pending.unconfirmed);
+    assert.match(statuses.at(-1)[0], /Chrome/);
+    assert.equal(queries.length, reason === 'empty' || reason === 'partial' ? 3 : 2);
+    const before = requests.length;
+    ready = true;
+    await controller.export(settings);
+    assert.equal(completed, 1);
+    assert.equal(requests.length, before);
+    assert.equal(controller.pending, null);
+    assert.equal(fake.starts.length, 1);
+    assert.deepEqual(fake.cancelled, []);
+    assert.ok(queries.every(query => query.id === 1));
+    gate.resolve([{id: 1, state: 'complete', mime: 'text/html', fileSize: bytes}]);
+    await tick();
+    assert.equal(completed, 1);
+    assert.equal(statuses.at(-1)[1], 'success');
+  });
+}
