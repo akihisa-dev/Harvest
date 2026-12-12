@@ -46,8 +46,12 @@ test("原本画像は先頭待ちでも3件に収まり、順序・破損拒否�
   for (const [item, prepared] of retained) assert.equal(work.prepared.get(item), prepared);
 });
 
-test("原本画像の中止で3件の取得を止め、待機中の後続を開始しない", async t => {
+async function checkPendingFetches(t, format, lastKind, retained, expected) {
   const work = createWork(), controller = new AbortController(), requested = [], aborted = [];
+  work.resolvedImageFormat = format;
+  const last = work.selected.at(-1);
+  last.kind = lastKind;
+  if (retained) work.prepared.set(last, {blob: new Blob([pngBytes])});
   t.mock.method(globalThis, "fetch", (url, {signal}) => {
     requested.push(url);
     return new Promise((_, reject) => signal.addEventListener("abort", () => {
@@ -61,17 +65,28 @@ test("原本画像の中止で3件の取得を止め、待機中の後続を開�
   });
   const settled = execution.catch(error => { if (error.name !== "AbortError") throw error; });
   try {
-    for (let attempt = 0; requested.length < 3 && attempt < 100; attempt++) await tick();
-    assert.deepEqual(requested, work.selected.slice(0, 3).map(item => item.url));
+    for (let attempt = 0; requested.length < expected && attempt < 100; attempt++) await tick();
+    await tick();
+    assert.deepEqual(requested, work.selected.slice(0, expected).map(item => item.url));
   } finally {
     controller.abort();
     await settled;
   }
   assert.deepEqual(aborted, requested);
-  assert.equal(requested.length, 3);
-  assert.equal(work.prepared.size, 0);
+  assert.equal(requested.length, expected);
+  assert.equal(work.prepared.size, retained ? 1 : 0);
   assert.equal(work.failed.size, 0);
-});
+}
+
+for (const format of ["original", "pdf", "jpg", "png", "jxl"]) {
+  test(format + "の中止で3件の取得を止め、待機中の後続を開始しない",
+    t => checkPendingFetches(t, format, "image", false, 3));
+}
+for (const kind of ["video", "gif"]) {
+  test(kind + "が未処理なら1件ずつ取得する", t => checkPendingFetches(t, "original", kind, false, 1));
+  test(kind + "の準備済みデータを再利用する再試行は画像3件を並行取得する",
+    t => checkPendingFetches(t, "original", kind, true, 3));
+}
 
 for (const videoFormat of ["original", "mp4", "recommend", "mp3"]) {
   test(`曲名のために選択一覧を再検索せず、混在再試行でも元の連番を保つ: ${videoFormat}`, async t => {
