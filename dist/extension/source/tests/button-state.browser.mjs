@@ -211,3 +211,45 @@ test("Enterを押し続けてもURL欄の表示、収集、解析、保存を一
   await finishSave();
   assert.deepEqual(await page.evaluate(() => window.saves), ["Book.pdf", "Book.pdf", "Book.pdf"]);
 });
+
+for (const reducedMotion of ["no-preference", "reduce"]) test(`表示切替は長押しで戻らず画像送り・拡大・並べ替えは反復できる (${reducedMotion})`, async t => {
+  const {url} = await serveExtension(t), page = await openPage(t, {reducedMotion});
+  await page.addInitScript(() => {
+    const tab = {id: 1, url: "https://reader.test/book"};
+    const images = [1, 2, 3, 4].map(i => "https://images.test/pages/" + i + ".png");
+    localStorage.setItem("harvest.includeSourcePage", "false");
+    window.chrome = {
+      i18n: {getUILanguage: () => "ja"}, runtime: {onConnect: {addListener() {}}},
+      tabs: {query: async () => [tab], get: async () => tab, onRemoved: {addListener() {}, removeListener() {}}},
+      scripting: {executeScript: async () => [{result: {url: tab.url, title: "Book", images}}]},
+    };
+  });
+  await page.route("https://images.test/**", route => route.fulfill({contentType: "image/png", body: redPng}));
+  await page.goto(url);
+  await page.locator("#scan").click();
+  await page.waitForFunction(() => document.querySelector("#scan").dataset.scanning === "false");
+  async function hold(control, key = "Enter") {
+    await control.focus();
+    await page.keyboard.down(key);
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+  }
+  for (const selector of ["#all-visibility", "#groups button", "#viewer-toggle"]) {
+    const button = page.locator(selector), viewer = selector === "#viewer-toggle";
+    await hold(button);
+    assert.equal(await button.getAttribute("aria-pressed"), String(viewer), selector);
+    if (viewer) {
+      await hold(page.locator("#viewer-next"));
+      assert.equal(await page.locator("#viewer-position").textContent(), "3 / 4");
+      await hold(page.locator("#viewer-zoom-in"));
+      assert.equal(await page.locator("#viewer-zoom-reset").textContent(), "156%");
+    } else assert.equal(await page.locator("#images > li").count(), 0);
+    await button.press("Enter");
+    assert.equal(await button.getAttribute("aria-pressed"), String(!viewer), selector);
+  }
+  const rows = page.locator("#images > li"), first = await rows.first().getAttribute("data-focus-url");
+  await page.keyboard.down("Alt");
+  await hold(rows.first(), "ArrowDown");
+  await page.keyboard.up("Alt");
+  assert.equal(await rows.nth(2).getAttribute("data-focus-url"), first);
+});

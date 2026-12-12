@@ -215,13 +215,18 @@ export function createPanelApplication(elements) {
         onStatus: (message, state) => setStatus(message, state, state === "busy" && message !== t("scanBusy") ? message : ""),
         onResults: results.commit,
     });
-    // Holding Enter must not turn a single start into a stop or a second save.
-    for (const button of [collectionButton, scanButton, exportButton]) {
-        button.addEventListener("keydown", event => {
-            if (event.key === "Enter" && event.repeat)
-                event.preventDefault();
-        });
+    // A held Enter should start, save or toggle only once. Navigation and zoom still repeat.
+    function preventRepeatedEnter(event) {
+        if (event.key === "Enter" && event.repeat)
+            event.preventDefault();
     }
+    for (const button of [collectionButton, scanButton, exportButton, viewerToggleButton, allVisibilityButton]) {
+        button.addEventListener("keydown", preventRepeatedEnter);
+    }
+    groupsElement.addEventListener("keydown", event => {
+        if (event.target instanceof HTMLButtonElement && event.target.dataset["focusKind"] === "group")
+            preventRepeatedEnter(event);
+    });
     scanButton.addEventListener("click", () => {
         if (scanSessionController.isRunning)
             scanSessionController.stop();
