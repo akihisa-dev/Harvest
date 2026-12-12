@@ -14,7 +14,8 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
   let pdfUrl: string | null = null;
   let canExport = false;
   type HoverState = {anchor: HTMLAnchorElement; url: URL; target: Element; modifier: boolean};
-  type PersistentGlow = {url: string; anchor: HTMLAnchorElement; overlay: HTMLElement; clip?: HTMLElement};
+  type ClippedGlow = {overlay: HTMLElement; clip?: HTMLElement};
+  type PersistentGlow = ClippedGlow & {url: string; anchor: HTMLAnchorElement};
   let lastHover: HoverState | null = null;
   let focusedLink: HTMLAnchorElement | null = null;
   let focusStatus: HTMLElement | null = null;
@@ -135,6 +136,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
   };
 
   const glow = document.createElement("div");
+  const focusGlow: ClippedGlow = {overlay: glow};
   overlayElements.add(glow);
   glow.setAttribute("aria-hidden", "true");
   glow.setAttribute("data-harvest-collection-hover", "true");
@@ -226,18 +228,18 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     overlay.style.outlineOffset = save ? "-4px" : "-2px";
   };
 
-  const positionGlow = (target: Element, overlay: HTMLElement): void => {
+  const positionGlow = (target: Element, overlay: HTMLElement): DOMRect => {
     const rect = target.getBoundingClientRect();
     overlay.style.left = `${rect.left}px`;
     overlay.style.top = `${rect.top}px`;
     overlay.style.width = `${rect.width}px`;
     overlay.style.height = `${rect.height}px`;
+    return rect;
   };
 
-  const positionMarkedGlow = (target: Element, state: PersistentGlow): void => {
+  const positionClippedGlow = (target: Element, state: ClippedGlow): void => {
     const {overlay} = state;
-    positionGlow(target, overlay);
-    const rect = target.getBoundingClientRect();
+    const rect = positionGlow(target, overlay);
     let left = 0, top = 0;
     let right = document.documentElement.clientWidth || window.innerWidth;
     let bottom = document.documentElement.clientHeight || window.innerHeight;
@@ -275,8 +277,9 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     if (!state.clip) {
       const clip = document.createElement("div");
       overlayElements.add(clip);
-      clip.setAttribute("data-harvest-collection-clip", "true");
-      clip.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483646;";
+      clip.setAttribute(overlay === glow ? "data-harvest-collection-focus-clip" : "data-harvest-collection-clip", "true");
+      clip.style.cssText = "position:fixed;inset:0;pointer-events:none;";
+      clip.style.zIndex = overlay.style.zIndex;
       document.documentElement.append(clip);
       clip.append(overlay);
       state.clip = clip;
@@ -318,7 +321,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
       state.anchor = anchor;
     }
     decorate(state.overlay, url);
-    positionMarkedGlow(target, state);
+    positionClippedGlow(target, state);
   };
 
   const redrawMarkedTargets = (): void => {
@@ -331,7 +334,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
         ? "none"
         : "opacity 180ms cubic-bezier(.2,.75,.25,1),transform 180ms cubic-bezier(.2,.75,.25,1),box-shadow 180ms ease";
       decorate(state.overlay, state.url);
-      positionMarkedGlow(target, state);
+      positionClippedGlow(target, state);
     }
   };
 
@@ -386,6 +389,19 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     }
   };
 
+  const positionInteractiveGlow = (target: Element): void => {
+    if (target === focusedLink) {
+      positionClippedGlow(target, focusGlow);
+      return;
+    }
+    if (focusGlow.clip) {
+      document.documentElement.append(glow);
+      focusGlow.clip.remove();
+      delete focusGlow.clip;
+    }
+    positionGlow(target, glow);
+  };
+
   const drawHover = (state: HoverState): void => {
     if (busy || state.modifier) {
       hideGlow();
@@ -404,7 +420,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
       glow.style.opacity = "1";
       glow.style.transform = "scale(1)";
       decorate(glow, url.href);
-      positionGlow(target, glow);
+      positionInteractiveGlow(target);
       return;
     }
     if (hideTimer !== null) {
@@ -416,18 +432,24 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
       overlayElements.add(oldGlow);
       oldGlow.setAttribute("data-harvest-collection-motion-ghost", "true");
       oldGlow.style.transition = "none";
-      document.documentElement.append(oldGlow);
       const oldStyle = getComputedStyle(glow);
+      // The fading copy retains the old clip, even when the next link is outside it.
+      const oldClip = focusGlow.clip;
+      if (oldClip) {
+        document.documentElement.append(glow);
+        delete focusGlow.clip;
+      }
+      (oldClip ?? document.documentElement).append(oldGlow);
       const animation = oldGlow.animate([
         {opacity: oldStyle.opacity, transform: oldStyle.transform},
         {opacity: "0", transform: "scale(.78)"},
       ], {duration: 140, easing: "cubic-bezier(.2,.75,.25,1)"});
-      motion.track(oldGlow, animation, true);
+      motion.track(oldGlow, animation, true, oldClip);
     }
     hovered = target;
     visualTarget = target;
     decorate(glow, url.href);
-    positionGlow(target, glow);
+    positionInteractiveGlow(target);
     glow.style.display = "block";
     if (prefersReducedMotion()) {
       glow.style.transition = "none";
@@ -606,7 +628,7 @@ export function captureCollectionLinks(session: string, expectedUrl?: string): b
     analyzedLinks.clear();
     lastHover = null;
     visualTarget = null;
-    animateOut(glow);
+    animateOut(glow, focusGlow.clip);
   };
   port.onDisconnect.addListener(stop);
   navigation?.addEventListener("currententrychange", onPageChange);

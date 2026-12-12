@@ -126,3 +126,46 @@ for (const viewportOverflow of ['html','body']) test(`ページ全体の${viewpo
   assert.equal(await marker.isVisible(),true);
   await page.evaluate(()=>window.disconnectCollection());
 });
+
+test("キーボードの収集枠もスクロール領域内だけに表示し、再表示と停止に追従する", async t => {
+  const browser = await launchBrowser(t);
+  for (const shadow of [false, true]) {
+    const page = await browser.newPage({reducedMotion: "reduce"});
+    await page.setContent('<div style="position:absolute;left:50px;top:100px">Other</div><div id="host"></div>');
+    await page.evaluate(shadow => {
+      const host = document.querySelector("#host");
+      const root = shadow ? host.attachShadow({mode: "open"}) : host;
+      root.innerHTML = '<div style="position:absolute;left:50px;top:200px;width:230px;height:100px;overflow:auto"><a style="display:block;width:200px;height:30px" href="https://example.test/link">Link</a><div style="height:500px"></div></div>';
+      window.box = root.querySelector("div");
+    }, shadow);
+    await startCollection(page);
+    const link = page.getByRole("link", {name: "Link"});
+    const original = await link.evaluate(a => a.outerHTML);
+    const glow = page.locator("[data-harvest-collection-hover]");
+    const scroll = async top => {
+      await page.evaluate(top => { window.box.scrollTop = top; }, top);
+      await page.waitForFunction(top => parseFloat(document.querySelector("[data-harvest-collection-hover]").style.top) === 200 - top, top);
+    };
+    await page.keyboard.press("Tab");
+    await glow.waitFor({state: "visible"});
+    await scroll(15);
+    const outside = {x: 43, y: 170, width: 216, height: 30};
+    const before = await page.screenshot({clip: outside});
+    await glow.evaluate(el => { el.style.visibility = "hidden"; });
+    assert.ok(before.equals(await page.screenshot({clip: outside})), "部分表示で領域外に輪郭が漏れない");
+    await glow.evaluate(el => { el.style.visibility = ""; });
+    await scroll(0);
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => window.reply({busy: false, pdfUrl: "https://example.test/link", canExport: true}));
+    await scroll(100);
+    assert.equal(await glow.isVisible(), false);
+    assert.equal(await page.locator("[data-harvest-collection-marker]").isVisible(), false);
+    await scroll(0);
+    assert.equal(await glow.isVisible(), true);
+    assert.equal(await glow.evaluate(el => el.style.outlineStyle), "double");
+    await page.evaluate(() => window.disconnectCollection());
+    assert.equal(await page.locator("[data-harvest-collection-focus-clip],[data-harvest-collection-clip],[data-harvest-collection-hover]").count(), 0);
+    assert.equal(await link.evaluate(a => a.outerHTML), original);
+    await page.close();
+  }
+});
