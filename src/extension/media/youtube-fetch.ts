@@ -68,12 +68,17 @@ async function fetchYoutubeWithinDeadline(source:YoutubeSource,signal:AbortSigna
       if(!audioOnly&&`${video.height}p${video.fps>30?video.fps:""}`!==source.quality)throw new Error("YouTube動画の画質情報が変わりました。もう一度解析してください。");
       const session=new YoutubeSabrSession(source.videoId,evidence.capture.url,new Uint8Array(evidence.capture.body),video,audio,MAX_MEDIA_BYTES,audioOnly);
       const started=performance.now();let lastProgressAt=started,totalTransferred=0;
+      const remainingWithoutProgress = (): number => {
+        const remaining = 30_000 - (performance.now() - lastProgressAt);
+        if (remaining <= 0) throw new Error("YouTubeの動画配信が取得を継続できませんでした。");
+        return remaining;
+      };
       for(let request=0;request<2048&&!session.complete;request++){
         checkCancelled(signal);
         if(performance.now()-started>120000)throw new Error("メディアの取得がタイムアウトしました。");
         const before=session.receivedBytes,endpoint=new URL(youtubeStreamingUrl(session.url));
         endpoint.searchParams.set("alr","no");endpoint.searchParams.set("rn",String(request));
-        const bytes=await fetchResponse(endpoint.href,{method:"POST",body:session.request(Math.round(performance.now()-started)),timeoutMs:Math.min(30000,Math.max(1,120000-(performance.now()-started))),...(signal?{signal}:{})},errors,async response=>{
+        const bytes=await fetchResponse(endpoint.href,{method:"POST",body:session.request(Math.round(performance.now()-started)),timeoutMs:Math.min(remainingWithoutProgress(),Math.max(1,120000-(performance.now()-started))),...(signal?{signal}:{})},errors,async response=>{
           const type=response.headers.get("content-type")?.split(";")[0]?.trim();
           if(type!=="application/vnd.yt-ump"&&type!=="application/octet-stream")throw new Error("YouTubeの配信データが不完全または未対応です。");
           return readMediaBytes(response);
@@ -86,9 +91,14 @@ async function fetchYoutubeWithinDeadline(source:YoutubeSource,signal:AbortSigna
         onProgress?.(Math.min(.95, .95 * fraction));
         const progressed=session.receivedBytes>before;
         if(progressed)lastProgressAt=performance.now();
-        if(!session.complete&&performance.now()-lastProgressAt>=30000)throw new Error("YouTubeの動画配信が取得を継続できませんでした。");
         const waitMs=Math.max(session.backoffMs,progressed?0:500);
-        if(!session.complete&&waitMs>0)await delay(waitMs,signal);
+        if(!session.complete&&waitMs>0){
+          // The server's minimum delay may exceed the remaining stall budget.
+          // Expire the attempt instead of shortening the delay before a request.
+          const remaining=remainingWithoutProgress();
+          await delay(Math.min(waitMs,remaining),signal);
+          if(waitMs>=remaining)throw new Error("YouTubeの動画配信が取得を継続できませんでした。");
+        }
       }
       const output=session.output();checkCancelled(signal);
       const blob=await prepareYoutubeMp4(audioOnly?null:new Blob([output.video],{type:"video/mp4"}),new Blob([output.audio],{type:"audio/mp4"}),output.durations,signal);

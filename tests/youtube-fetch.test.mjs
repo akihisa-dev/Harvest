@@ -5,7 +5,7 @@ import {scanYoutube} from '../dist/extension/app/browser/youtube-page-access.js'
 import {fetchYoutubeVideo} from '../dist/extension/app/media/youtube-fetch.js';
 import {muxYoutube} from '../dist/extension/app/workers/youtube-mux.js';
 import {BlobSource,BufferTarget,EncodedAudioPacketSource,EncodedPacket,Input,MP4,Mp4OutputFormat,Output} from '../node_modules/mediabunny/dist/bundles/mediabunny.min.mjs';
-import {videoId,url,video,audio,template,b,n,t,join,part,identity,initialization} from './support/youtube-fixture.mjs';
+import {videoId,url,video,audio,template,b,n,t,join,part,identity,initialization,segment} from './support/youtube-fixture.mjs';
 import {readWire,wireBytes,wireNumber} from '../dist/extension/core/youtube-wire.js';
 
 function split(bytes){let offset=0;while(offset<bytes.length){const size=new DataView(bytes.buffer,bytes.byteOffset+offset).getUint32(0);const type=String.fromCharCode(...bytes.subarray(offset+4,offset+8));if(type==='moof')return [bytes.subarray(0,offset),bytes.subarray(offset)];offset+=size;}throw Error('No fragment');}
@@ -98,11 +98,13 @@ for(const {refresh,chunked,differentDurations,backoff=0,corrupt,audioOnly=false,
 });
 
 test('受信が進まない状態は応答回数でなく30秒の経過で中止し、認証用フレームも残さない',async tctx=>{
-  const previous={chrome:globalThis.chrome,fetch:globalThis.fetch,performance:globalThis.performance,setTimeout:globalThis.setTimeout};
+  const previous={chrome:globalThis.chrome,fetch:globalThis.fetch,performance:globalThis.performance};
   tctx.after(()=>{for(const [key,value]of Object.entries(previous)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}});
   let now=0,requests=0;const closed=[],address=`https://www.youtube.com/watch?v=${videoId}`;
   globalThis.performance={now:()=>now};
-  globalThis.setTimeout=(callback,ms,...args)=>{if(ms===500){queueMicrotask(()=>{now+=500;callback(...args);});return -1;}return previous.setTimeout(callback,ms,...args);};
+  // Both the final request timeout and the backoff can be 500 ms. Advance
+  // them together, allowing an immediate response to clear its own timeout.
+  tctx.mock.timers.enable({apis:['setTimeout']});
   const event=()=>({addListener(){},removeListener(){}});
   globalThis.chrome={windows:{create:async()=>{throw new Error('No new window');}},tabs:{query:async()=>[{id:1,url:'https://www.youtube.com/'}],create:async()=>{throw new Error('No new tab');},remove:async()=>{throw new Error('Do not close host tab');},get:async()=>({status:'complete'}),onRemoved:event(),onUpdated:event()},scripting:{executeScript:async request=>{
     if(request.func.name==='manageYoutubeFrame'){if(request.args[2])closed.push(1);return [{documentId:'host',result:address}];}
@@ -110,8 +112,15 @@ test('受信が進まない状態は応答回数でなく30秒の経過で中止
     return request.func.name==='readYoutubePage'?[{documentId:'doc',result:{videoId,title:'fixture',previewUrl:'',formats:[video,audio],capture:{url,body:[...template]}}}]:[{documentId:'host',result:address}];
   }}};
   globalThis.fetch=async()=>{requests++;return new Response(part(35,new Uint8Array()),{headers:{'content-type':'application/vnd.yt-ump'}});};
-  await assert.rejects(fetchYoutubeVideo({videoId,quality:'1080p'}),/継続/);
-  assert.ok(requests>6);assert.equal(now,30000);assert.deepEqual(closed,[1]);
+  const work=assert.rejects(fetchYoutubeVideo({videoId,quality:'1080p'}),/継続/);
+  await new Promise(resolve=>setImmediate(resolve));
+  for(;now<30000;){
+    now+=500;
+    tctx.mock.timers.tick(500);
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  await work;
+  assert.equal(requests,60);assert.equal(now,30000);assert.deepEqual(closed,[1]);
 });
 
 for(const outcome of ['timeout','abort'])test(`認証の読み取りが応答しなくても準備全体の期限・中止で戻り、後続取得を始めない: ${outcome}`,async t=>{
@@ -134,3 +143,45 @@ for(const outcome of ['timeout','abort'])test(`認証の読み取りが応答し
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(requests,0);
 });
+
+for (const phase of ['wait','request','progress']) {
+  test(`無進捗の期限を待機・次の要求で共有し、有効な受信で更新する: ${phase}`, {timeout:2000}, async ctx => {
+    const previous={chrome:globalThis.chrome,performance:globalThis.performance};
+    ctx.after(()=>Object.assign(globalThis,previous));
+    ctx.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+    globalThis.performance={now:()=>Date.now()};
+    const address=`https://www.youtube.com/watch?v=${videoId}`, calls=[];
+    const evidence={videoId,title:'test',previewUrl:'',formats:[video,audio],capture:{url,body:[...template]}};
+    globalThis.chrome={
+      tabs:{query:async()=>[{id:1,url:address}],onRemoved:{addListener(){},removeListener(){}}},
+      scripting:{executeScript:async ({func})=>[{documentId:'player',result:func.name==='readYoutubePage'?evidence:address}]},
+    };
+    let requestSignal;
+    ctx.mock.method(globalThis,'fetch',async (_url,{signal})=>{
+      calls.push(Date.now());
+      if(phase==='request'&&calls.length===2){
+        requestSignal=signal;
+        return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+      }
+      const wait=part(35,n(4,20000));
+      const bytes=phase==='progress'&&calls.length===2 ? join([initialization(audio),segment(audio,1,0),wait]) : wait;
+      return new Response(bytes,{headers:{'content-type':'application/vnd.yt-ump'}});
+    });
+    const step=async ms=>{ctx.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve));};
+    const work=assert.rejects(fetchYoutubeVideo({videoId,quality:'1080p'}),phase==='request'?/タイムアウト/:/継続/);
+    await step(0);
+    await step(19999);
+    assert.deepEqual(calls,[0]);
+    await step(1);
+    assert.deepEqual(calls,[0,20000]);
+    await step(10000);
+    if(phase==='progress'){
+      await step(10000);
+      assert.deepEqual(calls,[0,20000,40000]);
+      await step(10000);
+    }
+    await work;
+    if(phase==='request')assert.equal(requestSignal.aborted,true);
+    assert.deepEqual(calls,phase==='progress'?[0,20000,40000]:[0,20000]);
+  });
+}
