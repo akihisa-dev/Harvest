@@ -23,6 +23,11 @@ async function readTab(source, tabId, signal, requestedUrl, options = {}) {
     else if (result.hasFrames)
         result = { ...result, frames: await session.scanFrames() };
     await session.verifyCurrentPage(checkBookmarkList);
+    // A text-only bookmark page has no exportable result to commit. Keep the
+    // previous collection and its retry data, even after a partial or stopped read.
+    if (checkBookmarkList && !result.media?.length && !result.images.length) {
+        throw new Error("Xのブックマークから保存できる画像・動画を取得できませんでした。");
+    }
     return result;
 }
 export function scanUrl(url, signal, options) {

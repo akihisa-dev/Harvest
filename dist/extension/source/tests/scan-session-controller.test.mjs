@@ -377,3 +377,49 @@ test("初回の一時タブ解放中に停止したら初期表示と通知を�
   assert.equal(f.controller.state, "results");
   assert.equal(f.results.length, 1);
 });
+
+for (const previousResult of [true, false]) for (const ending of ["incomplete", "stopped", "end"]) {
+  test(`テキストだけのブックマークで結果・再試行情報の置換を始めない: ${ending}/${previousResult}`, async t => {
+    const f = setup(t), url = "https://x.com/i/history";
+    if (previousResult) {
+      f.collection.replace(["https://example.test/one.png", "https://example.test/two.png"], f.source);
+      f.collection.setSelected(f.collection.items[0].url, false);
+      f.collection.applyVisibleOrder(f.collection.items, [...f.collection.items].reverse());
+    }
+    const previous = f.collection.items, snapshot = structuredClone(previous);
+    f.query = async () => [{id: 7, url}];
+    chrome.tabs.get = async () => ({url});
+    let fetched = false;
+    f.read = async ({func}) => {
+      if (func.name === "fetchXBookmarkPage") {
+        fetched = true;
+        return [{result: {status: "end"}}];
+      }
+      if (func.name === "scanXMedia") {
+        if (ending === "stopped") f.controller.stop();
+        return [{result: {url, limited: false, bookmarkList: "bookmarks",
+          bookmarkContinuation: !fetched && ending !== "incomplete",
+          posts: [{key: "post:1", postId: "1", observed: [], roots: []}]}}];
+      }
+      return [{result: {url, title: "Bookmarks", images: ["https://example.test/decoration.png"]}}];
+    };
+    await f.controller.start();
+    assert.equal(fetched, ending === "end");
+    assert.equal(f.controller.state, previousResult ? "results" : "error");
+    assert.equal(f.collection.items, previous);
+    assert.deepEqual(previous, snapshot);
+    assert.deepEqual(f.results, [], "出典や再試行用データを破棄する結果の確定処理を呼ばない");
+    assert.match(f.statuses.at(-1)[0], /ブックマークから保存できる画像・動画/);
+    assert.equal(f.statuses.at(-1)[1], "error");
+  });
+}
+
+test("一般ページの正常な空結果は引き続き確定する", async t => {
+  const f = setup(t);
+  f.collection.replace(["https://example.test/one.png"], f.source);
+  f.read = async () => [{result: {url: f.source, title: "Empty", images: []}}];
+  await f.controller.start();
+  assert.equal(f.controller.state, "empty");
+  assert.equal(f.collection.items.length, 0);
+  assert.equal(f.results.length, 1);
+});
