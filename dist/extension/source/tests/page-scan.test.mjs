@@ -1352,6 +1352,9 @@ test('videoの拡張子なしURLは直接候補にし、音声・分割配信・
     new FixtureElement('video', {src: '/movie.mp4'}), new FixtureElement('video', {src: '/movie.webm'}),
     new FixtureElement('audio', {src: '/audio'}, [new FixtureElement('source', {src: '/audio-source'})]),
     new FixtureElement('video', {}, [new FixtureElement('source', {src: '/misleading', type: 'audio/mp4'})]),
+    ...['/segment.m4s', '/segment.ts', '/hls.mpd', '/video.mp4?format=dash', '/live.m3u8?format=mp4'].map(src =>
+      new FixtureElement('video', {}, [new FixtureElement('source', {src, type: 'video/mp4'})])),
+    new FixtureElement('video', {src: '/alternate.mpd?format=webm'}),
     ...['/live.m3u8', '/live.mpd', '/segment.m4s', '/segment.ts', '/live?format=hls', 'blob:https://example.test/id', 'data:video/mp4;base64,AA=='].map(src => new FixtureElement('video', {src})),
     new FixtureElement('video', {}, [new FixtureElement('source', {src: '/manifest', type: 'application/dash+xml'})]),
     new FixtureElement('source', {src: '/unowned'}),

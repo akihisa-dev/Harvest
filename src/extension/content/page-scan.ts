@@ -285,9 +285,10 @@ export async function scanDocument(targetPostId?: string, framesOnly = false): P
       const videoReference = tag === "video" || (tag === "source" && sourceElement.parentElement?.tagName.toLowerCase() === "video");
       const segmented = /\.(?:m3u8|mpd|m4s|ts|ism|ismc|cmfv|cmfa)$/i.test(parsed.pathname)
         || /^(?:m3u8|mpd|hls|dash)$/i.test(parsed.searchParams.get("format") ?? "");
+      if (segmented) return;
       // A video element is evidence even when the server uses an opaque URL.
       // This is only discovery; saving still checks MIME and complete media bytes.
-      const untypedVideo = videoReference && !declaredType?.trim() && !segmented;
+      const untypedVideo = videoReference && !declaredType?.trim();
       if (pathIsVideo || declaredVideo || untypedVideo) recordMedia(parsed.href, "video", sourceElement);
     } catch {
       // Media candidates must be usable HTTP(S) URLs.
