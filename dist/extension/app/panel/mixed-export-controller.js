@@ -45,11 +45,14 @@ export function createMixedExportController(options) {
                     if (usesDirectRecordingDownload(work.selected, work.videoFormat))
                         return `${Math.min(99, Math.floor(100 * work.saved.size / work.selected.length))}%`;
                     return (percentage ??= usesPercentageProgress(work))
-                        ? `${Math.floor(90 * (total ? completed / total : 1))}%` : `${Math.floor(completed)} / ${total}`;
+                        ? `${Math.floor(90 * (total ? completed / total : 1))}%`
+                        : total ? `${Math.floor(completed)} / ${total}` : `${work.selected.length} / ${work.selected.length}`;
                 },
-                preparationMessage: (retry, completed, total) => t(retry ? "retryFiles" : "prepareFiles", { completed, total }),
+                preparationMessage: (retry, completed, total) => retry && !total
+                    ? t("exportRetry") : t(retry ? "retryFiles" : "prepareFiles", { completed, total }),
                 async run(run) {
                     const { work } = run;
+                    work.assemblyFailed = false;
                     percentage ??= usesPercentageProgress(work);
                     let lastPercent = 90;
                     const finalProgress = (fraction) => {
@@ -191,6 +194,8 @@ export function createMixedExportController(options) {
                             return;
                         if (work.savingStarted)
                             markUnsaved(work);
+                        else if (work.prepared.size === work.selected.length)
+                            work.assemblyFailed = true;
                         if (error instanceof ImageArchiveLimitError) {
                             work.prepared.clear();
                             work.failed.clear();

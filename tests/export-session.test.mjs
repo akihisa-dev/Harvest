@@ -113,3 +113,55 @@ test("描画スナップショットは一度の選択取得を共有し可変�
   session.setFormat("png");assert.equal(session.renderState.resolvedImageFormat,"png");
   assert.equal(session.renderState.recommendedImageFormat,"original","手動形式でも推奨は現在の対象から独立に算出する");
 });
+
+for (const action of ["retry", "settings", "abort"]) {
+  test(`ZIP組み立て失敗は個別の失敗と区別し、再取得せずに再試行できる: ${action}`, async t => {
+    const {createMixedExportController} = await import("../dist/extension/app/panel/mixed-export-controller.js");
+    const {pngBytes} = await import("./original-fixtures.mjs");
+    const {successfulDownloads} = await import("./support/downloads.mjs");
+    const selected = [image("one"), image("two")], saves = [], statuses = [];
+    const previous = {chrome:globalThis.chrome, Worker:globalThis.Worker};
+    t.after(() => {
+      for (const [key,value] of Object.entries(previous)) {
+        if (value === undefined) delete globalThis[key];
+        else globalThis[key] = value;
+      }
+    });
+    globalThis.chrome = {downloads:successfulDownloads(({filename}) => saves.push(filename))};
+    let requests = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      requests++;
+      return new Response(pngBytes, {headers:{"content-type":"image/png"}});
+    });
+    globalThis.Worker = class extends EventTarget {
+      postMessage() { this.dispatchEvent(new Event("error")); }
+      terminate() {}
+    };
+    const controller = createMixedExportController({
+      getSelectedItems:() => selected, getPdfFilename:() => "batch.pdf", getZipFilename:() => "batch.zip",
+      isBusy:() => false, isDisposed:() => false, onBusyChange() {}, onCloseViewer() {}, onClearSourceUrl() {},
+      onStatus:(message,state) => statuses.push([message,state]), onCompleted:() => session.complete(),
+      onScrollToFailures() { assert.fail("全体の失敗で失敗画像へ移動しない"); },
+    });
+    const session = createSplitExportSession({imageFormat:"original",videoFormat:"original",includeSourcePage:false,
+      getSelectedItems:() => selected,getController:() => controller,isBusy:() => false});
+    await session.start();
+    assert.equal(session.state.view.phase, "retry-required");
+    assert.equal(controller.pending.prepared.size, 2);
+    assert.equal(session.state.view.pending.failed.size, 0);
+    assert.equal(statuses.at(-1)[1], "error");
+    assert.match(statuses.at(-1)[0], /ZIP/);
+    assert.deepEqual(saves, []);
+    if (action === "settings") session.setFormat("png");
+    else {
+      delete globalThis.Worker;
+      const retry = session.start();
+      if (action === "abort") session.abort();
+      await retry;
+    }
+    assert.equal(requests, 2);
+    assert.equal(controller.pending, null);
+    assert.deepEqual(saves, action === "retry" ? ["batch.zip"] : []);
+    assert.equal(session.state.view.phase, action === "retry" ? "saved" : "ready");
+  });
+}

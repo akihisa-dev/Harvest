@@ -2,6 +2,7 @@ import type { ImageItem } from "../../core/images.js";
 import type { MutablePendingExport } from "../contracts/export-contracts.js";
 import {
   createExportLifecycle,
+  retryRequired,
   type ExportControllerState,
   type ExportLifecycleOptions,
   type ExportRun,
@@ -53,7 +54,7 @@ export function createExportOperation<TPrepared, TWork extends MutablePendingExp
       if (!selected.length) return;
       const work = lifecycle.resolveWork(selected, () => request.createWork(selected), request.isCompatible);
       const remaining = work.selected.filter(item => !work.prepared.has(item));
-      const retry = work.failed.size > 0;
+      const retry = retryRequired(work);
       const progress = (completed: number, total: number): string => request.preparationProgress?.(work, completed, total) ?? `${completed} / ${total}`;
       await lifecycle.run(work, request.preparationMessage(retry, 0, remaining.length), progress(0, remaining.length), async run => {
         await request.run({

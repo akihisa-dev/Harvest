@@ -5,4 +5,5 @@ export interface MutablePendingExport<TPrepared> {
   readonly selected: readonly ImageItem[];
   readonly prepared: Map<ImageItem, TPrepared>;
   readonly failed: Map<ImageItem, string>;
+  assemblyFailed?: boolean;
 }

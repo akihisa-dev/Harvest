@@ -1,5 +1,5 @@
 import { isImageExportFormat, splitSettingsMatch } from "../../core/split-export-formats.js";
-import { selectionsMatch } from "./export-lifecycle.js";
+import { retryRequired, selectionsMatch } from "./export-lifecycle.js";
 import { imageRecommendations, resolveImageExportFormat } from "../../core/export-recommendations.js";
 /** One request snapshot owns both media choices, selection order, cancellation and completion. */
 export function createSplitExportSession(options) {
@@ -30,7 +30,7 @@ export function createSplitExportSession(options) {
         const controller = options.getController(), pending = controller?.pending ?? null;
         const saved = completed !== null && splitSettingsMatch(settings, completed) && selectionsMatch(selected, completed.selected);
         const view = controller?.isRunning ? { phase: "running", pending, progress: controller.progress }
-            : pending?.failed.size ? { phase: "retry-required", pending, progress: "" }
+            : pending && retryRequired(pending) ? { phase: "retry-required", pending, progress: "" }
                 : saved ? { phase: "saved", pending: null, progress: "" }
                     : { phase: selected.length ? "ready" : "empty", pending: null, progress: "" };
         return { format: settings.imageFormat, resolvedImageFormat: resolvedFormat(selected, recommendations), videoFormat: settings.videoFormat, includeSourcePage: settings.includeSourcePage, selected, view };

@@ -1,4 +1,4 @@
-import { createExportLifecycle, } from "./export-lifecycle.js";
+import { createExportLifecycle, retryRequired, } from "./export-lifecycle.js";
 import { t } from "./localization.js";
 /** Coordinates one selected export, including retry selection and ordered completion effects. */
 export function createExportOperation(options) {
@@ -19,7 +19,7 @@ export function createExportOperation(options) {
                 return;
             const work = lifecycle.resolveWork(selected, () => request.createWork(selected), request.isCompatible);
             const remaining = work.selected.filter(item => !work.prepared.has(item));
-            const retry = work.failed.size > 0;
+            const retry = retryRequired(work);
             const progress = (completed, total) => request.preparationProgress?.(work, completed, total) ?? `${completed} / ${total}`;
             await lifecycle.run(work, request.preparationMessage(retry, 0, remaining.length), progress(0, remaining.length), async (run) => {
                 await request.run({

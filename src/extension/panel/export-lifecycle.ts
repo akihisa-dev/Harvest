@@ -43,6 +43,10 @@ export function selectionsMatch(first: readonly ImageItem[], second: readonly Im
   return first.length === second.length && first.every((item, index) => item === second[index]);
 }
 
+export function retryRequired(work: MutablePendingExport<unknown>): boolean {
+  return work.failed.size > 0 || work.assemblyFailed === true;
+}
+
 /** Owns the retry work, cancellation, progress, and cleanup shared by every export format. */
 export function createExportLifecycle<TPrepared, TWork extends MutablePendingExport<TPrepared>>(
   options: ExportLifecycleOptions<TWork>,
@@ -75,7 +79,7 @@ export function createExportLifecycle<TPrepared, TWork extends MutablePendingExp
     async run(work, initialMessage, initialProgress, task) {
       if (activeController || options.isBusy() || options.isDisposed()) return;
       const controller = new AbortController();
-      const retry = work.failed.size > 0;
+      const retry = retryRequired(work);
       activeController = controller;
       pending = work;
       progress = initialProgress;

@@ -2,7 +2,7 @@ import type {ImageItem} from "../../core/images.js";
 import {isImageExportFormat, splitSettingsMatch, type SplitExportSettings, type ImageExportFormat, type VideoExportFormat} from "../../core/split-export-formats.js";
 import type {ExportViewState} from "./export-presentation.js";
 import type {createMixedExportController} from "./mixed-export-controller.js";
-import {selectionsMatch} from "./export-lifecycle.js";
+import {retryRequired, selectionsMatch} from "./export-lifecycle.js";
 import {imageRecommendations, resolveImageExportFormat, type ImageRecommendation, type ResolvedImageExportFormat} from "../../core/export-recommendations.js";
 
 export interface ExportSessionState {
@@ -54,7 +54,7 @@ export function createSplitExportSession(options: Options) {
     const controller=options.getController(),pending=controller?.pending??null;
     const saved=completed!==null&&splitSettingsMatch(settings,completed)&&selectionsMatch(selected,completed.selected);
     const view: ExportSessionState["view"] = controller?.isRunning ? {phase:"running",pending,progress:controller.progress}
-      : pending?.failed.size ? {phase:"retry-required",pending,progress:""}
+      : pending && retryRequired(pending) ? {phase:"retry-required",pending,progress:""}
       : saved ? {phase:"saved",pending:null,progress:""}
       : {phase:selected.length ? "ready" : "empty",pending:null,progress:""};
     return {format:settings.imageFormat,resolvedImageFormat:resolvedFormat(selected,recommendations),videoFormat:settings.videoFormat,includeSourcePage:settings.includeSourcePage,selected,view};

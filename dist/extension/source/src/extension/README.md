@@ -81,7 +81,7 @@ PDF出典のRTL文字を含む行は、ブラウザーのCanvasでLatin文字や
 
 [mixed-export-preparation.ts](media/mixed-export-preparation.ts) が全選択項目を準備し、[mixed-export-controller.ts](panel/mixed-export-controller.ts) が静止PDFと個別GIF/動画を組み立てます。一つの出力は直接保存し、複数出力はZIPにまとめます。PDF・画像・ZIPを含む全出力は [managed-download.ts](browser/managed-download.ts) で自分のダウンロードIDの完了を確認します。動画のみのrecommended/MP4は順次保存します。取消・拒否・失敗では入力URLと準備済みデータを保持し、保存済みの個別動画は再試行時に重複保存しません。履歴全体の照会や権限追加は行いません。動画originalの複数出力はZIPです。準備データの合計上限は個別保存でも維持し、全件の準備成功後に保存を開始します。
 
-[export-operation.ts](panel/export-operation.ts) が開始前確認、保存対象の確定、失敗分の選定、準備進捗と完了通知を管理します。[export-lifecycle.ts](panel/export-lifecycle.ts) は選択一致、中断、進捗、終了時の後始末を管理します。旧PDF/画像controllerと単一形式sessionは撤去し、mixed/split経路で安全性を検証します。
+[export-operation.ts](panel/export-operation.ts) が開始前確認、保存対象の確定、失敗分の選定、準備進捗と完了通知を管理します。全件の準備後にZIPなどの組み立てで失敗した場合、準備済みデータを再利用できる間は再試行を表示します。個々の項目を取得失敗にせず、条件変更・中止・容量超過で準備済みデータを破棄すれば再試行表示も解除します。[export-lifecycle.ts](panel/export-lifecycle.ts) は選択一致、中断、進捗、終了時の後始末を管理します。旧PDF/画像controllerと単一形式sessionは撤去し、mixed/split経路で安全性を検証します。
 
 保存中も保存ボタンだけは有効にし、再クリックで進行中の保存を中止します。進捗表示は維持し、準備中の中止では通信・変換の終了を待って準備データを破棄します。保存開始後の中止ではChromeの結果を確認し、未保存分の再試行に必要なデータを保持します。収集モードからの保存要求はこの中止操作と分けます。
 

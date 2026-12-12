@@ -1,6 +1,9 @@
 export function selectionsMatch(first, second) {
     return first.length === second.length && first.every((item, index) => item === second[index]);
 }
+export function retryRequired(work) {
+    return work.failed.size > 0 || work.assemblyFailed === true;
+}
 /** Owns the retry work, cancellation, progress, and cleanup shared by every export format. */
 export function createExportLifecycle(options) {
     let pending = null;
@@ -33,7 +36,7 @@ export function createExportLifecycle(options) {
             if (activeController || options.isBusy() || options.isDisposed())
                 return;
             const controller = new AbortController();
-            const retry = work.failed.size > 0;
+            const retry = retryRequired(work);
             activeController = controller;
             pending = work;
             progress = initialProgress;
